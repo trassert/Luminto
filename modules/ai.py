@@ -29,7 +29,8 @@ class AI:
         self.client = AsyncOpenAI(
             api_key=config.tokens.ai.token,
             base_url=config.tokens.ai.url,
-            http_client=httpx.AsyncClient(proxy=proxy_str)
+            timeout=60.0,
+            http_client=httpx.AsyncClient(proxy=proxy_str, timeout=60.0)
             if proxy_str
             else None,
         )
