@@ -278,7 +278,6 @@ async def give_money(event: Message):
 
 @func.new_command(r"\+pic(.*)", min_role=4)
 async def save_pic(event: Message):
-    # Проверяем есть ли картинка в самом сообщении
     if event.photo:
         try:
             filename = f"{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.png"
@@ -290,7 +289,6 @@ async def save_pic(event: Message):
             logger.error(f"Ошибка при сохранении картинки: {e}")
             return await event.reply(phrase.pic.error)
 
-    # Проверяем есть ли картинка в реплае
     reply_to_msg_id = func.get_reply_message_id(event)
     if reply_to_msg_id:
         try:

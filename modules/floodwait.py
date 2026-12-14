@@ -25,16 +25,16 @@ class FloodWaitBase:
     def request(self) -> int | bool:
         now = time()
         elapsed = now - self.time
-        if elapsed >= self.timer:  # Разрешать сразу, если прошло достаточно
+        if elapsed >= self.timer:
             self.time = now
             return 0
         wait_time = self.timer - elapsed
         if (
             wait_time > self.timer * self.exit_multiplier
-        ):  # Тасккилл если овер запросов
+        ):
             return False
         self.time = now + wait_time
-        return round(wait_time)  # Возвращаем флудвайт, с уч. будущего
+        return round(wait_time)
 
 
 WaitCasino = FloodWaitBase(

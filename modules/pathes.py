@@ -2,21 +2,17 @@ from pathlib import Path
 
 ai = Path("db") / "ai" / "history.json"
 
-# Конфиг
 config = Path("configs")
 defaults = Path("defaults")
 db = Path("db")
 
-# Директории и файлы в db/crocodile/
 crocoall = Path("db") / "crocodile" / "all.txt"
 crocomap = Path("db") / "crocodile" / "mappings.json"
 crocodile = Path("db") / "crocodile" / "game.json"
 pending_hints = Path("db") / "crocodile" / "pending_hints.json"
 
-# Директория timings
 mine = Path("db") / "timings" / "mine.json"
 
-# Директория users
 blacklist = Path("db") / "users" / "blacklist.json"
 money = Path("db") / "users" / "money.json"
 nick = Path("db") / "users" / "nicks.json"
@@ -27,7 +23,6 @@ hellomsg = Path("db") / "users" / "hellomsg.json"
 votes = Path("db") / "users" / "votes.json"
 mine_stat = Path("db") / "users" / "mine.json"
 
-# Корневые файлы в db/
 items = Path("db") / "items.json"
 tickets = Path("db") / "tickets.json"
 mailing = Path("db") / "mailing.json"
@@ -38,12 +33,10 @@ shopc = Path("db") / "shop" / "current.json"
 shop = Path("configs") / "shop.yml"
 shopver = Path("db") / "shop" / "version.txt"
 
-# Директория cities
 cities = Path("db") / "cities" / "game.json"
 chk_city = Path("db") / "cities" / "cities.txt"
 bl_city = Path("db") / "cities" / "blacklist.txt"
 
-# Директории
 bot = Path("db") / "bot"
 states = Path("db") / "states"
 times = Path("db") / "time"

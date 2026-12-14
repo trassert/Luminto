@@ -388,7 +388,7 @@ class CitiesGame:
             return self.who_answer()
         self.next_answer()
         players.remove(player_id)
-        self._save_data()  # сохраняем ВСЕГДА, даже если игроков < 2
+        self._save_data()
         if len(players) < 2:
             return None
         return self.who_answer()

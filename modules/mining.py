@@ -2,7 +2,7 @@ import asyncio
 
 from . import config
 
-sessions = {}  # {user_id: {"gems": int, "death_chance": float, "step": int}}
+sessions = {}
 
 
 async def cleanup_session(user_id: int, delay: int | None = None):

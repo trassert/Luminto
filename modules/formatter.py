@@ -56,7 +56,7 @@ def city_last_letter(city: str) -> str:
     for i in range(len(city) - 1, -1, -1):
         if city[i] not in excluded_letters:
             return city[i]
-    return city[-1]  # fallback
+    return city[-1]
 
 
 def fmtime(s: float) -> str:

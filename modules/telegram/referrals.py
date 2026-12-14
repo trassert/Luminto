@@ -30,7 +30,7 @@ async def top_ref(event: Message):
         return await event.reply(phrase.ref.top_empty)
 
     n = 1
-    for user_id, ref_list in info.items():  # items() даёт пары (ключ, значение)
+    for user_id, ref_list in info.items():
         text.append(
             f"{n}. **{await func.get_name(int(user_id))}** - {len(ref_list)}",
         )

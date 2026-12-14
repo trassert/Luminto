@@ -954,7 +954,6 @@ async def state_ban_enter(event: Message) -> Message:
     if user_id in banned:
         return await event.reply(phrase.state.ban_enter_already)
 
-    # авто-кик, если уже в составе
     if user_id in state.players:
         players = list(state.players)
         players.remove(user_id)
