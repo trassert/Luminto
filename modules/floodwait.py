@@ -29,9 +29,7 @@ class FloodWaitBase:
             self.time = now
             return 0
         wait_time = self.timer - elapsed
-        if (
-            wait_time > self.timer * self.exit_multiplier
-        ):
+        if wait_time > self.timer * self.exit_multiplier:
             return False
         self.time = now + wait_time
         return round(wait_time)
