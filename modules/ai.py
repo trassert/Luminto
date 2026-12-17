@@ -35,7 +35,7 @@ class AI:
             else None,
         )
         self.history_file = pathes.ai
-        self.system_prompt = prompt
+        self.system_prompt = phrase.ai.prompt
         self.history = None
         self.total_tokens = 0
 
