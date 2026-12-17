@@ -27,7 +27,7 @@ async def update_shop():
 
         await client.send_message(
             config.chats.chat,
-            phrase.shop.update.format(
+            phrase.shop.arrived.format(
                 emo=phrase.shop_quotes[theme]["emo"],
                 theme=phrase.shop_quotes[theme]["translate"],
             ),

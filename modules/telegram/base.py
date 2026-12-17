@@ -383,7 +383,9 @@ async def money_to_server(event: Message) -> Message:
     if amount < 1:
         return await event.reply(phrase.money.negative_count)
     if amount > 64:
-        return await event.reply(phrase.bank.daily_limit)
+        return await event.reply(
+            phrase.bank.daily_limit.format(limit=config.cfg.WithdrawDailyLimit)
+        )
 
     success, remaining = await db.check_and_update_withdraw_limit(
         user_id, amount
@@ -556,7 +558,7 @@ async def randompic(event: Message) -> Message:
         entity=event.chat_id,
         file=pic.get_random(),
         reply_to=event.id,
-        caption=phrase.pic.get,
+        caption=phrase.pic.random,
     )
 
 

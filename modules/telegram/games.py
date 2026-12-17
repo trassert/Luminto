@@ -43,7 +43,9 @@ async def _safe_delete(message: Message | None):
 @func.new_command("/casino", chats=config.chats.chat)
 async def casino(event: Message):
     if not _check_topic(event):
-        return await event.reply(phrase.game_topic_warning)
+        return await event.reply(
+            phrase.game_topic_warning.format(topic=config.chats.topics.games)
+        )
     return await event.reply(
         phrase.casino.start.format(config.cfg.PriceForCasino),
         buttons=[
@@ -57,7 +59,9 @@ async def crocodile(event: Message):
     if event.chat_id != config.chats.chat:
         return await event.reply(phrase.crocodile.chat)
     if not _check_topic(event):
-        return await event.reply(phrase.game_topic_warning)
+        return await event.reply(
+            phrase.game_topic_warning.format(topic=config.chats.topics.games)
+        )
     stop_btn = Button.inline("❌ Остановить игру", b"crocodile.stop")
     if not await CrocodileGame.is_running():
         return await event.reply(
@@ -72,7 +76,9 @@ async def crocodile(event: Message):
 @func.new_command([r"/ставка(.*)", r"/крокоставка(.*)"])
 async def crocodile_bet(event: Message):
     if not _check_topic(event):
-        return await event.reply(phrase.game_topic_warning)
+        return await event.reply(
+            phrase.game_topic_warning.format(topic=config.chats.topics.games)
+        )
 
     raw_bet = event.pattern_match.group(1).strip()
     min_bet, max_bet = config.cfg.Crocodile.MinBet, config.cfg.Crocodile.MaxBet
@@ -188,7 +194,9 @@ async def crocodile_handler(event: Message):
 
 async def crocodile_hint(event: Message):
     if not _check_topic(event):
-        return await event.reply(phrase.game_topic_warning)
+        return await event.reply(
+            phrase.game_topic_warning.format(topic=config.chats.topics.games)
+        )
     if not CrocodileGame.get_current():
         return None
     if not await CrocodileGame.add_hint(event.sender_id):
@@ -439,7 +447,9 @@ async def cities_start(event: Message):
     if event.chat_id != config.chats.chat:
         return await event.reply(phrase.cities.chat)
     if not _check_topic(event):
-        return await event.reply(phrase.game_topic_warning)
+        return await event.reply(
+            phrase.game_topic_warning.format(topic=config.chats.topics.games)
+        )
 
     if Cities.get_players() or Cities.get_game_status():
         return await event.reply(

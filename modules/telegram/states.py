@@ -113,11 +113,15 @@ async def state_make(event: Message) -> Message:
     if await states_helper.exists(arg):
         return await event.reply(phrase.state.already_here)
     if await db.get_money(event.sender_id) < config.cfg.PriceForNewState:
-        return await event.reply(phrase.state.require_emerald)
+        return await event.reply(
+            phrase.state.require_emerald.format(
+                price=config.cfg.PriceForNewState
+            )
+        )
 
     try:
         return await event.reply(
-            phrase.state.warn_make.format(arg),
+            phrase.state.warn_make.format(price=config.cfg.PriceForNewState),
             buttons=[
                 [
                     Button.inline(
@@ -350,7 +354,7 @@ async def state_get(event: Message):
 
     return await client.send_message(
         event.chat_id,
-        phrase.state.get.format(
+        phrase.state.info.format(
             type=phrase.state_types[state.type],
             name=state.name,
             money=formatter.value_to_str(int(state.money), phrase.currency),

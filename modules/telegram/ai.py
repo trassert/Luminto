@@ -24,11 +24,19 @@ async def ai_handler(event: Message):
         return await event.reply(phrase.wait.ai)
     req = event.pattern_match.group(1).strip()
     if fw_request:
-        message = await event.reply(phrase.ai.wait_until.format(fw_request))
+        message = await event.reply(
+            phrase.ai.wait_until.format(
+                emoji=config.phrases.wait_emoji, seconds=fw_request
+            )
+        )
         await asyncio.sleep(fw_request)
-        await message.edit(phrase.ai.wait)
+        await message.edit(
+            phrase.ai.wait.format(emoji=config.phrases.wait_emoji)
+        )
     else:
-        message = await event.reply(phrase.ai.wait)
+        message = await event.reply(
+            phrase.ai.wait.format(emoji=config.phrases.wait_emoji)
+        )
     try:
         user = await client.get_entity(event.sender_id)
         full_name = f"{user.first_name or ''} {user.last_name or ''}".strip()

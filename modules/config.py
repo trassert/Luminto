@@ -18,3 +18,7 @@ chats = ConfigManager(
     defaults=pathes.defaults / "chats.yml",
 )
 shop = ConfigManager(pathes.config / "shop.yml")
+phrases = ConfigManager(
+    pathes.config / "phrases.yml",
+    defaults=pathes.defaults / "phrases.yml",
+)

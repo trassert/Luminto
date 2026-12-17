@@ -110,7 +110,7 @@ async def github(request: aiohttp.web.Request) -> aiohttp.web.Response:
             for commit in data["commits"]:
                 author_name = commit["author"]["name"]
                 await send(
-                    phrase.github.update.format(
+                    phrase.github.pushed.format(
                         repo=repo_name,
                         repo_url=repo_url,
                         branch=f" ({phrase.esc(branch)})"
