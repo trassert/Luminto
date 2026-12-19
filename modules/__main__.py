@@ -48,6 +48,7 @@ def main():
         app,
         host=config.cfg.web.host,
         port=config.cfg.web.port,
+        print=None,
     )
 
 

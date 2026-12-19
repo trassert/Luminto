@@ -200,4 +200,4 @@ format:
 
 logging:
   level: "INFO"
-  format: "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>"
+  format: "[{time:HH:mm:ss} <level>{level}</level>]: <green>{file}:{function}</green> <cyan>></cyan> {message}"
