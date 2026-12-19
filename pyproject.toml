@@ -1,7 +1,7 @@
 [project]
-name = "lumintobansnext"
+name = "LumintoBans"
 version = "0.1.0"
-description = "Add your description here"
+description = "Litebans web interface"
 readme = "README.md"
 authors = [
     { name = "trassert", email = "trassert86@gmail.com" }
@@ -13,17 +13,6 @@ dependencies = [
     "loguru>=0.8.0",
     "sycm>=0.1.1",
 ]
-
-[project.scripts]
-lumintobansnext = "modules.__main__:main"
-
-[build-system]
-requires = ["uv_build>=0.8.0,<1.0.0"]
-build-backend = "uv_build"
-
-[tool.uv.build-backend]
-module-root = ""
-module-name = "modules"
 
 [tool.ty.rules]
 invalid-argument-type = "ignore"

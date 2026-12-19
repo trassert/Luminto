@@ -1,5 +1,6 @@
 """Серверный HTML-рендер страниц наказаний без шаблонизатора."""
 
+import asyncio
 import copy
 import html
 import json
@@ -43,11 +44,14 @@ class Renderer:
         encoding = self.c.render.encoding
         templates = self.c.render.templates
         style = Path(templates.style).read_text(encoding=encoding)
-        self.head = (
-            Path(templates.head)
-            .read_text(encoding=encoding)
-            .replace("__STYLE__", style)
-        )
+        cdn = self.c.render.cdn
+        self.head = fill(
+            Path(templates.head).read_text(encoding=encoding),
+            preconnect_google=cdn.preconnect_google,
+            preconnect_gstatic=cdn.preconnect_gstatic,
+            inter_font=cdn.inter_font,
+            tailwind=cdn.tailwind,
+        ).replace("__STYLE__", style)
         self.page = Path(templates.page).read_text(encoding=encoding)
 
     def bind(self, code, prefix, current):
@@ -77,7 +81,7 @@ class Renderer:
 
     def _skin_fb(self, render):
         """Возвращает цепочку fallback для рендера скина."""
-        key = {"face": "head", "fullbody": "body", "bust": "bust"}[render]
+        key = self.ui.skin_path_keys[render]
         path = self.c.site.default_skin_paths[key]
         return [skin.default(render), self._u(path)]
 
@@ -209,10 +213,11 @@ class Renderer:
                 f"{self._fb(self._skin_fb('face'))}>"
             )
         return (
-            f'<a href="{esc(href)}" class="inline-flex h-8 items-center '
+            f'<a href="{esc(href)}" class="mx-auto flex h-8 items-center '
             "justify-center whitespace-nowrap rounded-md border border-dashed "
             "border-input bg-background px-3 text-xs font-medium shadow-sm "
-            'transition-colors hover:bg-accent hover:text-accent-foreground">'
+            "transition-colors hover:bg-accent hover:text-accent-foreground "
+            'lg:mx-0">'
             f"<span>{esc(label)}</span>"
             '<span class="mx-2 h-4 w-px shrink-0 bg-border"></span>'
             '<span class="inline-flex items-center rounded-sm border '
@@ -244,7 +249,7 @@ class Renderer:
             if console:
                 name = self.c.site.console.name
             elif UUID.match(staff):
-                name = await self.pun.player_name(staff)
+                name = await self.pun.player_name(staff) or staff
             else:
                 name = staff
             parts.append(
@@ -259,7 +264,9 @@ class Renderer:
                 )
             )
         return (
-            '<div class="mb-2 flex gap-2">' + "".join(parts) + "</div>"
+            '<div class="space-y-2 lg:flex lg:space-y-0 lg:space-x-2">'
+            + "".join(parts)
+            + "</div>"
             if parts
             else ""
         )
@@ -419,12 +426,9 @@ class Renderer:
     def _kind_rows(self, kind, rows, path, query):
         """Рендерит строки таблицы для одного типа наказания."""
         local = self.d.pages[self._plural(kind)]
-        reason_width = {
-            "ban": "w-[227px]",
-            "mute": "w-[227px]",
-            "warn": "w-[292px]",
-            "kick": "w-[442px]",
-        }.get(kind, "w-[227px]")
+        reason_width = self.ui.reason_widths.get(
+            kind, self.ui.reason_width_default
+        )
         result = []
         for item in rows:
             cells = [
@@ -799,9 +803,10 @@ class Renderer:
             f"{''.join(mobile)}</nav></div></div></div></header>"
         )
 
-    async def _layout(self, title, content, active=None):
+    async def _layout(self, title, content, active=None, counts=None):
         """Оборачивает контент в полный HTML-документ."""
-        counts = await self.pun.counts()
+        if counts is None:
+            counts = await self.pun.counts()
         return fill(
             self.page,
             lang=self.lang_code,
@@ -816,6 +821,12 @@ class Renderer:
             default_skin=esc(self.c.site.default_skin),
             bedrock_enabled="true" if self.c.site.bedrock.enabled else "false",
             bedrock_prefix=esc(self.c.site.bedrock.prefix),
+            toast_timeout=self.ui.toast_timeout,
+            shake_duration=self.ui.shake_duration,
+            skin_face=esc(self.c.site.skin_renders.face),
+            route_player_check=esc(self.routes.player_check),
+            route_player=esc(self.routes.player),
+            player_param=esc(self.p.player),
         )
 
     def _not_found_content(self):
@@ -839,7 +850,11 @@ class Renderer:
 
     async def home(self, path, query, player, staff):
         """Рендерит главную страницу с карточками и историей."""
-        counts = await self.pun.counts()
+        counts, rows, filters = await asyncio.gather(
+            self.pun.counts(),
+            self.pun.history(self._page(query), player, staff),
+            self._filters(path, query, player, staff),
+        )
         cards = []
         for kind in self.kinds:
             plural = self._plural(kind)
@@ -861,8 +876,6 @@ class Renderer:
                 '<div class="text-2xl font-medium leading-none tracking-tight">'
                 f"{esc(title)}</div></div></div></a>"
             )
-        rows = await self.pun.history(self._page(query), player, staff)
-        filters = await self._filters(path, query, player, staff)
         if player or staff:
             total = sum((await self.pun.counts(player, staff)).values())
         else:
@@ -879,14 +892,18 @@ class Renderer:
             f'{self.ui.default_width}">{table}</div>',
             width=self.ui.home_width,
         )
-        return await self._layout(self.d.pages.home.title, content)
+        return await self._layout(
+            self.d.pages.home.title, content, counts=counts
+        )
 
     async def history(self, path, query, player, staff):
         """Рендерит страницу общей истории наказаний."""
-        counts = await self.pun.counts(player, staff)
+        counts, rows, filters = await asyncio.gather(
+            self.pun.counts(player, staff),
+            self.pun.history(self._page(query), player, staff),
+            self._filters(path, query, player, staff),
+        )
         total = sum(counts.values())
-        rows = await self.pun.history(self._page(query), player, staff)
-        filters = await self._filters(path, query, player, staff)
         local = self.d.pages.history
         content = self._default_page(
             local.title,
@@ -900,9 +917,11 @@ class Renderer:
     async def listing(self, kind, path, query, player, staff):
         """Рендерит страницу списка наказаний одного типа."""
         local = self.d.pages[self._plural(kind)]
-        count = await self.pun.count(kind, player, staff)
-        rows = await self.pun.list(kind, self._page(query), player, staff)
-        filters = await self._filters(path, query, player, staff)
+        count, rows, filters = await asyncio.gather(
+            self.pun.count(kind, player, staff),
+            self.pun.list(kind, self._page(query), player, staff),
+            self._filters(path, query, player, staff),
+        )
         content = self._default_page(
             local.title,
             self.lang.parse(local.subtitle, total=count),
@@ -967,16 +986,30 @@ class Renderer:
         counts = await self.pun.counts(player=uuid)
         header = self._player_header(player, player_name, counts, kind)
         if kind:
-            count = await self.pun.count(kind, uuid, staff)
-            rows = await self.pun.list(kind, self._page(query), uuid, staff)
-            filters = await self._filters(path, query, uuid, staff)
+            count, rows, filters = await asyncio.gather(
+                self.pun.count(kind, uuid, staff),
+                self.pun.list(kind, self._page(query), uuid, staff),
+                self._filters(path, query, uuid, staff),
+            )
             table = self._kind_table(
                 kind, rows, path, query, uuid, staff, count, filters
             )
+        elif staff:
+            table_counts, rows, filters = await asyncio.gather(
+                self.pun.counts(uuid, staff),
+                self.pun.history(self._page(query), uuid, staff),
+                self._filters(path, query, uuid, staff),
+            )
+            total = sum(table_counts.values())
+            table = self._history_table(
+                rows, path, query, uuid, staff, total, filters
+            )
         else:
+            rows, filters = await asyncio.gather(
+                self.pun.history(self._page(query), uuid, staff),
+                self._filters(path, query, uuid, staff),
+            )
             total = sum(counts.values())
-            rows = await self.pun.history(self._page(query), uuid, staff)
-            filters = await self._filters(path, query, uuid, staff)
             table = self._history_table(
                 rows, path, query, uuid, staff, total, filters
             )

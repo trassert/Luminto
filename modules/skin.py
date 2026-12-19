@@ -13,7 +13,8 @@ def skin_id(name, uuid):
 
 def url(render, name, uuid):
     """Строит URL рендера скина (face, fullbody или bust)."""
-    return f"{config.cfg.site.skin_renderer}/{render}/{skin_id(name, uuid)}"
+    path = config.cfg.site.skin_renders[render]
+    return f"{config.cfg.site.skin_renderer}/{path}/{skin_id(name, uuid)}"
 
 
 def face(name, uuid):

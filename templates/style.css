@@ -18,4 +18,4 @@ body{background:hsl(var(--background));color:hsl(var(--foreground));font-family:
 -webkit-background-clip:text;background-clip:text;color:transparent}
 td,th{padding-left:.5rem!important;padding-right:.5rem!important}
 @keyframes shake{0%,100%{transform:translateX(0)}10%,30%,50%,70%,90%{transform:translateX(-3px)}20%,40%,60%,80%{transform:translateX(3px)}}
-.animate-shake{animation:shake .5s ease-in-out both}
+.animate-shake{animation:shake var(--shake-duration) ease-in-out both}

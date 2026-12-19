@@ -18,6 +18,10 @@ site:
     body: "/assets/steve-body.png"
     bust: "/assets/steve-bust.png"
   skin_renderer: "https://nmsr.nickac.dev"
+  skin_renders:
+    face: "face"
+    bust: "bust"
+    fullbody: "fullbody"
   bedrock:
     enabled: false
     prefix: ""
@@ -58,6 +62,13 @@ web:
   base_path: "/bans"
   forwarded_prefix_header: "X-Forwarded-Prefix"
   lang_cookie: "lang"
+  lang_cookie_path: "/"
+  lang_cookie_samesite: "Lax"
+  lang_cookie_secure: false
+  security_headers:
+    X-Content-Type-Options: "nosniff"
+    X-Frame-Options: "SAMEORIGIN"
+    Referrer-Policy: "strict-origin-when-cross-origin"
   content_type: "text/html"
   json_content_type: "application/json"
   encoding: "utf-8"
@@ -98,6 +109,7 @@ patterns:
   uuid: '^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$'
   name: '^[A-Za-z\d_]{1,16}$'
   integer: '^\s*([-+]?\d+)'
+  prefix: '^/[A-Za-z0-9\-._~%!$&()*+,;=:@/]*$'
 
 parsing:
   true_flags: ["1", "true", "True"]
@@ -164,6 +176,11 @@ render:
     page: "templates/page.html"
     head: "templates/head.html"
     style: "templates/style.css"
+  cdn:
+    preconnect_google: "https://fonts.googleapis.com"
+    preconnect_gstatic: "https://fonts.gstatic.com"
+    inter_font: "https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap"
+    tailwind: "https://cdn.tailwindcss.com"
   ui:
     avatar_alt: "Аватар"
     filter_remove: "⊗"
@@ -172,6 +189,16 @@ render:
     home_width: "w-full space-y-6"
     centered_history: ["type", "player", "by"]
     centered_kind: ["player", "by", "notified"]
+    skin_path_keys:
+      face: "head"
+      fullbody: "body"
+      bust: "bust"
+    reason_widths:
+      ban: "w-[227px]"
+      mute: "w-[227px]"
+      warn: "w-[292px]"
+      kick: "w-[442px]"
+    reason_width_default: "w-[227px]"
     badge_colors:
       ban: "bg-red-500/75"
       mute: "bg-gray-500/75"
@@ -192,6 +219,8 @@ render:
       temporal: "bg-orange-500"
       active: "bg-green-500"
       expired: "bg-red-500"
+    toast_timeout: 4000
+    shake_duration: 500
 
 format:
   date: "%Y-%m-%d %I:%M:%S"

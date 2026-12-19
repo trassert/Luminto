@@ -1,5 +1,6 @@
 """Веб-приложение aiohttp с маршрутами страниц наказаний."""
 
+import asyncio
 import json
 import re
 from pathlib import Path
@@ -13,6 +14,7 @@ from .punishments import NAME, UUID
 from .render import fill
 
 _INT = re.compile(config.cfg.patterns.integer)
+_PREFIX = re.compile(config.cfg.patterns.prefix)
 
 
 def _int(value):
@@ -24,11 +26,30 @@ def _int(value):
 def _normalize_prefix(value):
     """Приводит base-path или префикс прокси к виду '/path' без хвоста."""
     value = (value or "").split(",")[0].strip()
-    if not value:
+    if not value or value.startswith("//"):
         return ""
     if not value.startswith("/"):
         value = "/" + value
+    if not _PREFIX.fullmatch(value):
+        return ""
     return value.rstrip("/")
+
+
+def _safe_target(target):
+    """Проверяет, что redirect ведёт на локальный путь без инъекций."""
+    if (
+        not target
+        or not target.startswith("/")
+        or target.startswith("//")
+        or "\\" in target
+        or "%5c" in target.lower()
+        or any(ord(char) < 32 for char in target)
+    ):
+        return None
+    parsed = urlsplit(target)
+    if parsed.scheme or parsed.netloc:
+        return None
+    return target
 
 
 class WebApplication:
@@ -123,9 +144,15 @@ class WebApplication:
         row = await self.pun.player_by_name(value)
         return row["uuid"] if row else value
 
+    async def _filters(self, query):
+        """Параллельно разбирает фильтры игрока и персонала."""
+        return await asyncio.gather(
+            self._player_filter(query), self._staff_filter(query)
+        )
+
     @web.middleware
     async def _log_request(self, request, handler):
-        """Логирует каждый HTTP-запрос и ошибки обработки."""
+        """Логирует запросы и добавляет защитные HTTP-заголовки."""
         try:
             response = await handler(request)
         except Exception:
@@ -133,6 +160,8 @@ class WebApplication:
                 "Ошибка обработки {} {}", request.method, request.path
             )
             raise
+        for name, value in self.c.web.security_headers.items():
+            response.headers.setdefault(str(name), str(value))
         logger.debug(
             "{} {} -> {}", request.method, request.path, response.status
         )
@@ -141,16 +170,14 @@ class WebApplication:
     async def _home(self, request):
         """Страница главной с карточками и историей."""
         query = dict(request.query)
-        player = await self._player_filter(query)
-        staff = await self._staff_filter(query)
+        player, staff = await self._filters(query)
         view, path = self._view(request)
         return self._html(await view.home(path, query, player, staff))
 
     async def _history(self, request):
         """Страница общей истории наказаний."""
         query = dict(request.query)
-        player = await self._player_filter(query)
-        staff = await self._staff_filter(query)
+        player, staff = await self._filters(query)
         view, path = self._view(request)
         return self._html(await view.history(path, query, player, staff))
 
@@ -159,8 +186,7 @@ class WebApplication:
 
         async def handler(request):
             query = dict(request.query)
-            player = await self._player_filter(query)
-            staff = await self._staff_filter(query)
+            player, staff = await self._filters(query)
             view, path = self._view(request)
             text = await view.listing(kind, path, query, player, staff)
             return self._html(text)
@@ -225,22 +251,17 @@ class WebApplication:
             return self._html(
                 await view.not_found(), self.c.web.status_not_found
             )
-        target = request.query.get(self.p.next, "")
-        parsed = urlsplit(target)
-        if (
-            not target.startswith("/")
-            or target.startswith("//")
-            or parsed.scheme
-            or parsed.netloc
-        ):
+        target = _safe_target(request.query.get(self.p.next, ""))
+        if target is None:
             target = (self._prefix(request) or "") + "/"
         response = web.HTTPFound(target)
         response.set_cookie(
             self.c.web.lang_cookie,
             code,
             httponly=True,
-            path="/",
-            samesite="Lax",
+            path=self.c.web.lang_cookie_path,
+            samesite=self.c.web.lang_cookie_samesite,
+            secure=bool(self.c.web.lang_cookie_secure),
         )
         return response
 
