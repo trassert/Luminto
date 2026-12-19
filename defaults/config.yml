@@ -1,0 +1,203 @@
+site:
+  title: "Люминт - Баны"
+  logo: /assets/logo.webp
+  favicon: /assets/logo.webp
+  assets_dir: "public"
+  assets_url: "/assets"
+  github: "https://github.com/trassert/LumintoBans"
+  console:
+    name: "Консоль"
+    uuid: "CONSOLE"
+    icon: "/assets/console.webp"
+    body: "/assets/console-body.webp"
+    bust: "/assets/console-bust.webp"
+  default_skin: "MHF_Steve"
+  default_player_lookup: "Trassert"
+  default_skin_paths:
+    head: "/assets/steve-head.png"
+    body: "/assets/steve-body.png"
+    bust: "/assets/steve-bust.png"
+  skin_renderer: "https://nmsr.nickac.dev"
+  bedrock:
+    enabled: false
+    prefix: ""
+
+language:
+  default: ru
+  available:
+    ru: "language/ru.yml"
+  encoding: "utf-8"
+  flag_url: "https://flagcdn.com/128x96/{code}.webp"
+  relative:
+    scales:
+      - unit: years
+        above: 25920000
+        divisor: 31536000
+      - unit: months
+        above: 2160000
+        divisor: 2592000
+      - unit: days
+        above: 75600
+        divisor: 86400
+      - unit: hours
+        above: 2640
+        divisor: 3600
+      - unit: minutes
+        above: 30
+        divisor: 60
+    fallback: seconds
+
+db:
+  url: ""
+  minsize: 1
+  maxsize: 10
+
+web:
+  host: "127.0.0.1"
+  port: 8080
+  base_path: "/bans"
+  forwarded_prefix_header: "X-Forwarded-Prefix"
+  lang_cookie: "lang"
+  content_type: "text/html"
+  json_content_type: "application/json"
+  encoding: "utf-8"
+  status_ok: 200
+  status_not_found: 404
+  encoded_at: "%40"
+  params:
+    page: "page"
+    player: "player"
+    staff: "staff"
+    id: "id"
+    tail: "tail"
+    lang: "lang"
+    next: "next"
+  routes:
+    home: "/"
+    history: "/history"
+    listing: "/{plural}"
+    detail: "/{plural}/{id}"
+    player: "/@{player}"
+    player_listing: "/@{player}/{plural}"
+    player_check: "/api/player/{player}"
+    language: "/lang/{lang}"
+    static: "/{tail:.*}"
+  links:
+    home: "/"
+    history: "/history"
+    listing: "/{plural}"
+    info: "/{plural}/{id}"
+    player: "/@{name}"
+    player_listing: "/@{name}/{plural}"
+    staff_filter: "/history?staff={uuid}"
+
+pagination:
+  page_size: 10
+
+patterns:
+  uuid: '^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$'
+  name: '^[A-Za-z\d_]{1,16}$'
+  integer: '^\s*([-+]?\d+)'
+
+parsing:
+  true_flags: ["1", "true", "True"]
+  permanent_until: ["0", "b'0'"]
+
+punishments:
+  tables:
+    ban: litebans_bans
+    mute: litebans_mutes
+    warn: litebans_warnings
+    kick: litebans_kicks
+  history_table: litebans_history
+  timed:
+    - ban
+    - mute
+  ipban_badges:
+    ban: ipban
+    mute: ipmute
+  plural_suffix: "s"
+  warn_kind: "warn"
+  count_alias: "c"
+  fields:
+    id: id
+    uuid: uuid
+    name: name
+    staff_uuid: banned_by_uuid
+    staff_name: banned_by_name
+    reason: reason
+    time: time
+    until: until
+    active: active
+    ipban: ipban
+    server: server_origin
+    warned: warned
+    date: date
+    type: type
+  summary_fields:
+    - id
+    - uuid
+    - staff_name
+    - staff_uuid
+    - reason
+    - time
+    - until
+    - active
+  detail_fields:
+    - id
+    - uuid
+    - staff_name
+    - staff_uuid
+    - reason
+    - time
+    - until
+    - active
+    - ipban
+    - server
+  extra_fields:
+    warn:
+      - warned
+
+render:
+  encoding: "utf-8"
+  templates:
+    page: "templates/page.html"
+    head: "templates/head.html"
+    style: "templates/style.css"
+  ui:
+    avatar_alt: "Аватар"
+    filter_remove: "⊗"
+    info_arrow: "↗"
+    default_width: "lg:w-[1024px]"
+    home_width: "w-full space-y-6"
+    centered_history: ["type", "player", "by"]
+    centered_kind: ["player", "by", "notified"]
+    badge_colors:
+      ban: "bg-red-500/75"
+      mute: "bg-gray-500/75"
+      warn: "bg-yellow-500/75"
+      kick: "bg-sky-600/75"
+    card_gradients:
+      ban: "from-red-500/10"
+      mute: "from-neutral-500/10"
+      warn: "from-yellow-600/10"
+      kick: "from-sky-600/5"
+    card_icon_classes: "h-[8.5rem] w-[8.5rem] opacity-20 absolute top-[-35px] right-[-25px] blur-sm transition duration-700 group-hover:opacity-40"
+    card_icon_colors:
+      ban: "text-red-500 group-hover:scale-[1.15]"
+      mute: "text-gray-500 group-hover:scale-[1.15]"
+      warn: "ml-2 text-yellow-500 group-hover:scale-[1.15]"
+      kick: "ml-2 text-sky-600 group-hover:scale-110"
+    status_colors:
+      temporal: "bg-orange-500"
+      active: "bg-green-500"
+      expired: "bg-red-500"
+
+format:
+  date: "%Y-%m-%d %I:%M:%S"
+  locale: "%d.%m.%Y, %H:%M:%S"
+  timestamp_unit: 1000
+
+logging:
+  level: "INFO"
+  format: "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>"

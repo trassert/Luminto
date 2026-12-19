@@ -1,0 +1,63 @@
+[project]
+name = "lumintobansnext"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "trassert", email = "trassert86@gmail.com" }
+]
+requires-python = ">=3.15"
+dependencies = [
+    "aiohttp>=3.14.5",
+    "asyncmy>=0.3.0",
+    "loguru>=0.8.0",
+    "sycm>=0.1.1",
+]
+
+[project.scripts]
+lumintobansnext = "modules.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.8.0,<1.0.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+module-name = "modules"
+
+[tool.ty.rules]
+invalid-argument-type = "ignore"
+invalid-return-type = "ignore"
+invalid-type-arguments = "ignore"
+unresolved-attribute = "ignore"
+possibly-missing-attribute = "ignore"
+invalid-assignment = "ignore"
+no-matching-overload = "ignore"
+
+[tool.ruff]
+exclude = ["depr", "scripts", ".venv"]
+unsafe-fixes = true
+line-length = 80
+indent-width = 4
+target-version = "py315"
+
+[tool.ruff.lint]
+select = [
+    "E4", "E7", "E9", "W", "F", "Q", "I", "UP",
+    "PERF", "ASYNC", "C4", "ISC", "RET", "FURB", "FLY", "TRY", "PTH",
+    "B", "SIM", "PIE", "RSE", "LOG"
+]
+
+ignore = []
+
+fixable = ["ALL"]
+unfixable = []
+dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+docstring-code-format = false
+docstring-code-line-length = "dynamic"
