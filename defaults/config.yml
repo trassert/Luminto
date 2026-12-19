@@ -4,7 +4,7 @@ site:
   favicon: /assets/logo.webp
   assets_dir: "public"
   assets_url: "/assets"
-  github: "https://github.com/trassert/LumintoBans"
+  github: "https://github.com/trassert/Luminto/tree/bans"
   console:
     name: "Консоль"
     uuid: "CONSOLE"
