@@ -3,10 +3,14 @@
 import re
 from datetime import datetime
 
+from loguru import logger
+
 from . import config
 
 UUID = re.compile(config.cfg.patterns.uuid, re.IGNORECASE)
 NAME = re.compile(config.cfg.patterns.name)
+
+logger.info(f"Загружен модуль {__name__}!")
 
 
 def _flag(value):

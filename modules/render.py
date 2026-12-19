@@ -9,10 +9,14 @@ from math import ceil
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
+from loguru import logger
+
 from . import config, skin
 from .punishments import UUID
 
 esc = html.escape
+
+logger.info(f"Загружен модуль {__name__}!")
 
 
 def fill(template, **values):

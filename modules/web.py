@@ -16,6 +16,8 @@ from .render import fill
 _INT = re.compile(config.cfg.patterns.integer)
 _PREFIX = re.compile(config.cfg.patterns.prefix)
 
+logger.info(f"Загружен модуль {__name__}!")
+
 
 def _int(value):
     """Извлекает целое число из начала строки, как JavaScript parseInt."""

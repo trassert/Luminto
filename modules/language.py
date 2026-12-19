@@ -9,6 +9,8 @@ from loguru import logger
 
 from . import config
 
+logger.info(f"Загружен модуль {__name__}!")
+
 
 class Node(dict):
     """Словарь с доступом к ключам через атрибуты."""
