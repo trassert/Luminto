@@ -929,8 +929,9 @@ class Renderer:
                 "rounded-xl border bg-card text-card-foreground shadow-sm "
                 "transition ease-in-out hover:bg-gradient-to-tr sm:h-36 "
                 f'sm:hover:scale-110 to-transparent {self.ui.card_gradients[kind]}">'
-                f'{icon}<div class="z-[1] mt-auto p-3 pt-0 text-center sm:p-6 '
-                'sm:pt-0"><div class="text-4xl font-bold leading-none '
+                f'{icon}<div class="z-[1] flex h-full w-full flex-col '
+                'items-center justify-center gap-1 p-3 text-center sm:p-6">'
+                '<div class="text-4xl font-bold leading-none '
                 'sm:text-[3.5rem]">'
                 f"{counts[kind]}</div>"
                 '<div class="text-base font-medium leading-none tracking-tight '

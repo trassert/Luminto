@@ -31,6 +31,9 @@ border:1px solid hsl(var(--border));border-radius:.75rem;padding:.75rem;backgrou
 text-align:left;overflow-wrap:anywhere}
 [data-mobile-table] td[data-col="type"],[data-mobile-table] td[data-col="reason"],
 [data-mobile-table] td[data-col="info"]{grid-column:1/-1}
+[data-mobile-table] td[data-col="type"]{display:flex;flex-direction:column;
+align-items:flex-start;gap:.25rem}
+[data-mobile-table] td[data-col="type"]::before{margin-bottom:0}
 [data-mobile-table] td[data-col="info"]{display:flex;justify-content:flex-end}
 [data-mobile-table] td[data-col="player"],[data-mobile-table] td[data-col="staff"]{text-align:center}
 [data-mobile-table] td[data-label]::before{content:attr(data-label);display:block;margin-bottom:.25rem;
