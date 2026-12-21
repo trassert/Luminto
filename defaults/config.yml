@@ -74,6 +74,7 @@ web:
   encoding: "utf-8"
   status_ok: 200
   status_not_found: 404
+  status_server_error: 500
   encoded_at: "%40"
   params:
     page: "page"

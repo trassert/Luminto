@@ -157,6 +157,12 @@ class WebApplication:
         """Логирует запросы и добавляет защитные HTTP-заголовки."""
         try:
             response = await handler(request)
+        except web.HTTPException as exc:
+            if exc.status >= self.c.web.status_server_error:
+                logger.exception(
+                    "Ошибка обработки {} {}", request.method, request.path
+                )
+            raise
         except Exception:
             logger.exception(
                 "Ошибка обработки {} {}", request.method, request.path
