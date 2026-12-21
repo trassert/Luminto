@@ -26,7 +26,7 @@ div[data-mobile-table]{border-top:0;border-bottom:0;box-shadow:none}
 [data-mobile-table] tbody{display:grid;gap:.75rem;padding:.75rem}
 [data-mobile-table] tr{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;
 border:1px solid hsl(var(--border));border-radius:.75rem;padding:.75rem;background:hsl(var(--card))}
-[data-mobile-table] tbody tr:last-child{border-bottom:1px solid hsl(var(--border))}
+[data-mobile-table] tbody tr:last-child{border:1px solid hsl(var(--border))}
 [data-mobile-table] td{display:block;width:auto!important;min-width:0;padding:0!important;
 text-align:left;overflow-wrap:anywhere}
 [data-mobile-table] td[data-col="type"],[data-mobile-table] td[data-col="reason"],

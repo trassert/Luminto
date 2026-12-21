@@ -844,8 +844,7 @@ class Renderer:
             '<div data-mobile-nav class="fixed inset-0 z-50 hidden md:hidden">'
             '<div data-mobile-close class="fixed inset-0 bg-black/80"></div>'
             '<div class="fixed inset-y-0 left-0 z-50 flex h-full w-full '
-            "flex-col overflow-y-auto border-r bg-background shadow-xl "
-            'sm:max-w-sm">'
+            'flex-col overflow-y-auto bg-background shadow-xl">'
             '<div class="flex items-center justify-between gap-2 border-b '
             'border-border/60 px-4 py-3">'
             f'<a href="{home}" class="flex min-w-0 items-center gap-2">'
