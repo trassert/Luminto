@@ -653,10 +653,12 @@ class Renderer:
             if mobile:
                 links.append(
                     f'<a href="{esc(href)}" class="flex w-full items-center '
-                    "justify-between rounded-md px-3 py-2.5 text-sm "
-                    f'font-medium transition-colors hover:bg-accent {classes}">'
-                    f'{esc(self.d.words[plural].plural)}<span class="ml-2 '
-                    f'{badge_base} {badge}">{counts.get(kind, 0)}</span></a>'
+                    "justify-between border-b border-border/60 px-4 py-2.5 "
+                    "text-sm font-medium transition-colors hover:bg-accent "
+                    f'{classes}">'
+                    f"{esc(self.d.words[plural].plural)}"
+                    f'<span class="ml-2 {badge_base} {badge}">'
+                    f"{counts.get(kind, 0)}</span></a>"
                 )
             else:
                 links.append(
@@ -789,7 +791,7 @@ class Renderer:
             return (
                 f'<a href="{esc(self.c.site.github)}" target="_blank" '
                 'rel="noreferrer" class="mt-auto flex items-center justify-center '
-                "gap-2 rounded-md border px-3 py-2.5 text-sm font-medium "
+                "gap-2 border-t border-border/60 px-4 py-3 text-sm font-medium "
                 "text-foreground/70 transition-colors hover:bg-accent "
                 f'hover:text-foreground">{icon}<span>GitHub</span></a>'
             )
@@ -838,12 +840,14 @@ class Renderer:
             'min-w-0 items-center gap-1">'
             f"{self._player_lookup()}{self._language_changer()}"
             f"{self._theme_toggle()}{self._github()}"
-            "</nav></div></div>"
+            "</nav></div></div></header>"
             '<div data-mobile-nav class="fixed inset-0 z-50 hidden md:hidden">'
             '<div data-mobile-close class="fixed inset-0 bg-black/80"></div>'
-            '<div class="fixed inset-y-0 left-0 z-50 flex h-full w-4/5 '
-            'max-w-xs flex-col gap-4 border-r bg-background p-5 shadow-lg">'
-            '<div class="flex items-center justify-between gap-2">'
+            '<div class="fixed inset-y-0 left-0 z-50 flex h-full w-full '
+            "flex-col overflow-y-auto border-r bg-background shadow-xl "
+            'sm:max-w-sm">'
+            '<div class="flex items-center justify-between gap-2 border-b '
+            'border-border/60 px-4 py-3">'
             f'<a href="{home}" class="flex min-w-0 items-center gap-2">'
             f'<img src="{logo}" alt="{title} Logo" width="24" height="24" '
             'class="h-6 w-6 shrink-0">'
@@ -855,8 +859,8 @@ class Renderer:
             '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" '
             'stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 '
             '6l12 12"/></svg><span class="sr-only">Close</span></button></div>'
-            f'<nav class="flex flex-col gap-1">{"".join(mobile)}</nav>'
-            f"{self._github(True)}</div></div></header>"
+            f'<nav class="flex flex-col">{"".join(mobile)}</nav>'
+            f"{self._github(True)}</div></div>"
         )
 
     async def _layout(self, title, content, active=None, counts=None):
