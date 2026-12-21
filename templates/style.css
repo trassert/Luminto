@@ -19,3 +19,23 @@ body{background:hsl(var(--background));color:hsl(var(--foreground));font-family:
 td,th{padding-left:.5rem!important;padding-right:.5rem!important}
 @keyframes shake{0%,100%{transform:translateX(0)}10%,30%,50%,70%,90%{transform:translateX(-3px)}20%,40%,60%,80%{transform:translateX(3px)}}
 .animate-shake{animation:shake var(--shake-duration) ease-in-out both}
+@media (max-width:767px){
+div[data-mobile-table]{border-top:0;border-bottom:0;box-shadow:none}
+[data-mobile-table] table,[data-mobile-table] tbody{display:block;width:100%}
+[data-mobile-table] thead{display:none}
+[data-mobile-table] tbody{display:grid;gap:.75rem;padding:.75rem}
+[data-mobile-table] tr{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;
+border:1px solid hsl(var(--border));border-radius:.75rem;padding:.75rem;background:hsl(var(--card))}
+[data-mobile-table] tbody tr:last-child{border-bottom:1px solid hsl(var(--border))}
+[data-mobile-table] td{display:block;width:auto!important;min-width:0;padding:0!important;
+text-align:left;overflow-wrap:anywhere}
+[data-mobile-table] td[data-col="type"],[data-mobile-table] td[data-col="reason"],
+[data-mobile-table] td[data-col="info"]{grid-column:1/-1}
+[data-mobile-table] td[data-col="info"]{display:flex;justify-content:flex-end}
+[data-mobile-table] td[data-col="player"],[data-mobile-table] td[data-col="staff"]{text-align:center}
+[data-mobile-table] td[data-label]::before{content:attr(data-label);display:block;margin-bottom:.25rem;
+font-size:.625rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
+color:hsl(var(--muted-foreground))}
+[data-mobile-table] td[data-col="date"],[data-mobile-table] td[data-col="expires"],
+[data-mobile-table] td[data-col="notified"]{font-size:.8125rem}
+}

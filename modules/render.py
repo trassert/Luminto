@@ -217,16 +217,16 @@ class Renderer:
                 f"{self._fb(self._skin_fb('face'))}>"
             )
         return (
-            f'<a href="{esc(href)}" class="mx-auto flex h-8 items-center '
-            "justify-center whitespace-nowrap rounded-md border border-dashed "
-            "border-input bg-background px-3 text-xs font-medium shadow-sm "
-            "transition-colors hover:bg-accent hover:text-accent-foreground "
-            'lg:mx-0">'
+            f'<a href="{esc(href)}" class="mx-auto flex h-8 max-w-full '
+            "items-center justify-center whitespace-nowrap rounded-md border "
+            "border-dashed border-input bg-background px-3 text-xs font-medium "
+            "shadow-sm transition-colors hover:bg-accent "
+            'hover:text-accent-foreground lg:mx-0">'
             f"<span>{esc(label)}</span>"
             '<span class="mx-2 h-4 w-px shrink-0 bg-border"></span>'
-            '<span class="inline-flex items-center rounded-sm border '
-            "border-transparent bg-secondary px-1 font-normal "
-            'text-secondary-foreground">'
+            '<span class="inline-flex min-w-0 items-center truncate '
+            "rounded-sm border border-transparent bg-secondary px-1 "
+            'font-normal text-secondary-foreground">'
             f"{avatar}{esc(name)}</span>"
             f'<span class="ml-2 leading-none">{esc(self.ui.filter_remove)}</span>'
             "</a>"
@@ -387,8 +387,9 @@ class Renderer:
             for text, cls in heads
         )
         return (
-            f'<div class="space-y-2">{filters}<div class="relative '
-            'overflow-x-auto border-y shadow-sm lg:rounded-xl lg:border">'
+            f'<div class="space-y-2">{filters}<div data-mobile-table '
+            'class="relative overflow-x-auto border-y shadow-sm '
+            'lg:rounded-xl lg:border">'
             '<table class="w-full caption-bottom text-sm"><thead><tr '
             f'class="border-b bg-muted/50">{head_html}</tr></thead><tbody '
             f'class="[&_tr:last-child]:border-0">{"".join(rows)}</tbody>'
@@ -396,19 +397,25 @@ class Renderer:
             "</div>"
         )
 
-    def _row(self, cells):
-        """Рендерит строку таблицы."""
-        content = "".join(
-            (
-                f'<td class="p-4 align-middle {cell[0]}">{cell[1]}</td>'
-                if isinstance(cell, tuple)
-                else f'<td class="p-4 align-middle">{cell}</td>'
-            )
-            for cell in cells
-        )
+    def _row(self, cells, labels):
+        """Рендерит строку таблицы с подписями колонок для мобильных."""
+        content = []
+        for index, cell in enumerate(cells):
+            label = labels[index] if index < len(labels) else ""
+            attr = f' data-label="{esc(label)}"' if label else ""
+            if isinstance(cell, tuple):
+                col = f' data-col="{esc(cell[2])}"' if len(cell) > 2 else ""
+                content.append(
+                    f'<td class="p-4 align-middle {cell[0]}"{attr}{col}>'
+                    f"{cell[1]}</td>"
+                )
+            else:
+                content.append(
+                    f'<td class="p-4 align-middle"{attr}>{cell}</td>'
+                )
         return (
             '<tr class="border-b transition-colors hover:bg-muted/50">'
-            f"{content}</tr>"
+            f"{''.join(content)}</tr>"
         )
 
     def _info_button(self, kind, identifier):
@@ -427,7 +434,7 @@ class Renderer:
             f'hover:bg-secondary/80">{esc(self.ui.info_arrow)}</span></a>'
         )
 
-    def _kind_rows(self, kind, rows, path, query):
+    def _kind_rows(self, kind, rows, path, query, labels):
         """Рендерит строки таблицы для одного типа наказания."""
         local = self.d.pages[self._plural(kind)]
         reason_width = self.ui.reason_widths.get(
@@ -446,6 +453,7 @@ class Renderer:
                         path,
                         query,
                     ),
+                    "player",
                 ),
                 (
                     "w-40 space-y-1 text-center",
@@ -457,19 +465,30 @@ class Renderer:
                         path,
                         query,
                     ),
+                    "staff",
                 ),
-                (reason_width, esc(item.get("reason") or "")),
-                ("w-[215px]", self._relative(item["time"])),
+                (reason_width, esc(item.get("reason") or ""), "reason"),
+                ("w-[215px]", self._relative(item["time"]), "date"),
             ]
             if kind in self.c.punishments.timed:
-                cells.append(("w-[215px]", self._expires(local, item)))
+                cells.append(
+                    ("w-[215px]", self._expires(local, item), "expires")
+                )
             elif kind == self.warn_kind:
-                cells.append(("w-[150px]", self._notified(item.get("warned"))))
-            cells.append(("!pl-0 !pr-3", self._info_button(kind, item["id"])))
-            result.append(self._row(cells))
+                cells.append(
+                    (
+                        "w-[150px]",
+                        self._notified(item.get("warned")),
+                        "notified",
+                    )
+                )
+            cells.append(
+                ("!pl-0 !pr-3", self._info_button(kind, item["id"]), "info")
+            )
+            result.append(self._row(cells, labels))
         return result
 
-    def _history_rows(self, rows, path, query):
+    def _history_rows(self, rows, path, query, labels):
         """Рендерит строки объединённой таблицы истории."""
         local = self.d.pages.history
         result = []
@@ -491,7 +510,7 @@ class Renderer:
             result.append(
                 self._row(
                     [
-                        ("w-24 !px-0.5 text-center", type_badge),
+                        ("w-24 !px-0.5 text-center", type_badge, "type"),
                         (
                             "w-[148px] space-y-1 text-center",
                             self._avatar(
@@ -502,6 +521,7 @@ class Renderer:
                                 path,
                                 query,
                             ),
+                            "player",
                         ),
                         (
                             "w-[148px] space-y-1 text-center",
@@ -513,12 +533,22 @@ class Renderer:
                                 path,
                                 query,
                             ),
+                            "staff",
                         ),
-                        ("w-[180px]", esc(item.get("reason") or "")),
-                        ("w-[200px]", self._relative(item["time"])),
-                        ("w-[205px]", expires),
-                        ("!pl-0 !pr-3", self._info_button(kind, item["id"])),
-                    ]
+                        (
+                            "w-[180px]",
+                            esc(item.get("reason") or ""),
+                            "reason",
+                        ),
+                        ("w-[200px]", self._relative(item["time"]), "date"),
+                        ("w-[205px]", expires, "expires"),
+                        (
+                            "!pl-0 !pr-3",
+                            self._info_button(kind, item["id"]),
+                            "info",
+                        ),
+                    ],
+                    labels,
                 )
             )
         return result
@@ -533,7 +563,7 @@ class Renderer:
         heads.append(("", "text-left"))
         return self._table(
             heads,
-            self._history_rows(rows, path, query),
+            self._history_rows(rows, path, query, [text for text, _ in heads]),
             path,
             query,
             player,
@@ -570,7 +600,9 @@ class Renderer:
         heads.append(("", "text-left"))
         return self._table(
             heads,
-            self._kind_rows(kind, rows, path, query),
+            self._kind_rows(
+                kind, rows, path, query, [text for text, _ in heads]
+            ),
             path,
             query,
             player,
@@ -583,14 +615,15 @@ class Renderer:
         """Рендерит стандартную обёртку страницы."""
         width = width or self.ui.default_width
         return (
-            '<div class="relative flex h-full flex-col items-center gap-4 py-8 '
-            'md:py-12 md:pb-8 lg:py-18"><div aria-hidden class="pointer-events-none '
-            "absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-muted/50 "
-            f'to-transparent"></div><h1 class="text-gradient text-center text-5xl '
-            "font-bold leading-tight tracking-tighter sm:text-6xl "
+            '<div class="relative flex h-full flex-col items-center gap-3 py-6 '
+            'sm:gap-4 sm:py-8 md:py-12 md:pb-8 lg:py-18">'
+            '<div aria-hidden class="pointer-events-none absolute inset-x-0 top-0 '
+            'h-48 bg-gradient-to-b from-muted/50 to-transparent"></div>'
+            '<h1 class="text-gradient px-4 text-center text-4xl font-bold '
+            "leading-tight tracking-tighter sm:text-5xl md:text-6xl "
             f'lg:leading-[1.1]">{esc(title)}</h1>'
-            '<p class="max-w-[750px] text-balance text-center text-lg '
-            f'text-muted-foreground sm:text-xl">{esc(description)}</p>'
+            '<p class="max-w-[750px] px-4 text-balance text-center text-base '
+            f'text-muted-foreground sm:text-lg md:text-xl">{esc(description)}</p>'
             f'<section class="{width}">{body}</section></div>'
         )
 
@@ -602,9 +635,9 @@ class Renderer:
             href = self._u(fill(self.links.listing, plural=plural))
             is_active = active == kind
             classes = (
-                "text-foreground/80"
+                "text-foreground"
                 if is_active
-                else "text-foreground/60 hover:text-foreground/80"
+                else "text-foreground/60 hover:text-foreground"
             )
             badge = (
                 "border-transparent bg-primary text-primary-foreground "
@@ -619,9 +652,10 @@ class Renderer:
             )
             if mobile:
                 links.append(
-                    f'<a href="{esc(href)}" class="inline-flex w-full '
-                    f'items-center pr-12 transition-colors {classes}">'
-                    f'{esc(self.d.words[plural].plural)}<span class="ml-auto '
+                    f'<a href="{esc(href)}" class="flex w-full items-center '
+                    "justify-between rounded-md px-3 py-2.5 text-sm "
+                    f'font-medium transition-colors hover:bg-accent {classes}">'
+                    f'{esc(self.d.words[plural].plural)}<span class="ml-2 '
                     f'{badge_base} {badge}">{counts.get(kind, 0)}</span></a>'
                 )
             else:
@@ -640,7 +674,8 @@ class Renderer:
         title = esc(self.d.notifications.playerNotFound.title)
         description = esc(self.d.notifications.playerNotFound.description)
         return (
-            '<div class="relative h-10 w-32 sm:w-48" data-player-lookup '
+            '<div class="relative h-10 w-32 min-w-0 shrink sm:w-48" '
+            "data-player-lookup "
             f'data-default-lookup="{esc(name)}" '
             f'data-toast-title="{title}" '
             f'data-toast-description="{description}">'
@@ -687,7 +722,7 @@ class Renderer:
             '<div class="relative" data-dropdown>'
             '<button type="button" data-dropdown-toggle class="inline-flex '
             "h-9 items-center justify-center gap-1 whitespace-nowrap "
-            "rounded-md px-4 py-2 text-sm font-medium transition-colors "
+            "rounded-md px-2 py-2 text-sm font-medium transition-colors sm:px-4 "
             "hover:bg-accent hover:text-accent-foreground "
             "focus-visible:outline-none focus-visible:ring-1 "
             "focus-visible:ring-ring disabled:pointer-events-none "
@@ -742,19 +777,30 @@ class Renderer:
             f"{buttons}</div></div>"
         )
 
-    def _github(self):
-        """Рендерит кнопку перехода на GitHub."""
-        return (
-            f'<a href="{esc(self.c.site.github)}" target="_blank" '
-            'rel="noreferrer" class="inline-flex h-9 w-9 items-center '
-            "justify-center whitespace-nowrap rounded-md px-0 text-sm "
-            "font-medium transition-colors hover:bg-accent "
-            "hover:text-accent-foreground focus-visible:outline-none "
-            'focus-visible:ring-1 focus-visible:ring-ring">'
+    def _github(self, mobile=False):
+        """Рендерит ссылку перехода на GitHub для шапки или меню."""
+        icon = (
             '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">'
             '<path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 '
             '8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>'
-            '</svg><span class="sr-only">GitHub</span></a>'
+            "</svg>"
+        )
+        if mobile:
+            return (
+                f'<a href="{esc(self.c.site.github)}" target="_blank" '
+                'rel="noreferrer" class="mt-auto flex items-center justify-center '
+                "gap-2 rounded-md border px-3 py-2.5 text-sm font-medium "
+                "text-foreground/70 transition-colors hover:bg-accent "
+                f'hover:text-foreground">{icon}<span>GitHub</span></a>'
+            )
+        return (
+            f'<a href="{esc(self.c.site.github)}" target="_blank" '
+            'rel="noreferrer" class="hidden h-9 w-9 items-center justify-center '
+            "whitespace-nowrap rounded-md px-0 text-sm font-medium "
+            "transition-colors hover:bg-accent hover:text-accent-foreground "
+            "focus-visible:outline-none focus-visible:ring-1 "
+            f'focus-visible:ring-ring sm:inline-flex">{icon}'
+            '<span class="sr-only">GitHub</span></a>'
         )
 
     def _header(self, active, counts):
@@ -768,43 +814,49 @@ class Renderer:
             '<header class="sticky top-0 z-50 w-full border-b border-border/40 '
             "bg-background/95 backdrop-blur "
             'supports-[backdrop-filter]:bg-background/60"><div class="mx-auto '
-            'flex h-14 w-full max-w-screen-2xl items-center space-x-1 px-4">'
-            '<button type="button" data-mobile-toggle class="mr-2 inline-flex '
-            "h-9 items-center justify-center whitespace-nowrap rounded-md "
-            "px-0 py-2 text-base font-medium transition-colors "
-            "hover:bg-transparent focus-visible:bg-transparent "
-            'focus-visible:ring-0 focus-visible:ring-offset-0 md:hidden">'
+            'flex h-14 w-full max-w-screen-2xl items-center gap-2 px-3 sm:px-4">'
+            '<button type="button" data-mobile-toggle aria-expanded="false" '
+            'class="inline-flex h-9 w-9 shrink-0 items-center justify-center '
+            "rounded-md transition-colors hover:bg-accent "
+            "focus-visible:outline-none focus-visible:ring-1 "
+            'focus-visible:ring-ring md:hidden">'
             '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" '
             'stroke="currentColor" stroke-width="1.5" stroke-linecap="round">'
             '<path d="M3 5H11"/><path d="M3 12H16"/><path d="M3 19H21"/>'
             '</svg><span class="sr-only">Toggle Menu</span></button>'
+            f'<a href="{home}" class="flex shrink-0 items-center md:hidden">'
+            f'<img src="{logo}" alt="{title} Logo" width="24" height="24" '
+            'class="h-6 w-6">'
+            "</a>"
             '<div class="mr-4 hidden md:flex">'
             f'<a href="{home}" class="mr-6 flex items-center space-x-2">'
             f'<img src="{logo}" alt="{title} Logo" width="24" height="24">'
             f'<span class="hidden font-bold sm:inline-block">{title}</span>'
             f'</a><nav class="flex items-center gap-6 text-sm">'
             f"{''.join(links)}</nav></div>"
-            '<div class="flex flex-1 justify-end"><nav class="flex '
-            'items-center space-x-1">'
+            '<div class="flex min-w-0 flex-1 justify-end"><nav class="flex '
+            'min-w-0 items-center gap-1">'
             f"{self._player_lookup()}{self._language_changer()}"
             f"{self._theme_toggle()}{self._github()}"
             "</nav></div></div>"
             '<div data-mobile-nav class="fixed inset-0 z-50 hidden md:hidden">'
             '<div data-mobile-close class="fixed inset-0 bg-black/80"></div>'
-            '<div class="fixed inset-y-0 left-0 z-50 h-full w-3/4 gap-4 '
-            'border-r bg-background p-6 pr-0 shadow-lg sm:max-w-sm">'
-            '<button type="button" data-mobile-close class="absolute right-4 '
-            "top-4 rounded-sm opacity-70 ring-offset-background "
-            "transition-opacity hover:opacity-100 focus:outline-none "
-            'focus:ring-2 focus:ring-ring focus:ring-offset-2">'
-            '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" '
+            '<div class="fixed inset-y-0 left-0 z-50 flex h-full w-4/5 '
+            'max-w-xs flex-col gap-4 border-r bg-background p-5 shadow-lg">'
+            '<div class="flex items-center justify-between gap-2">'
+            f'<a href="{home}" class="flex min-w-0 items-center gap-2">'
+            f'<img src="{logo}" alt="{title} Logo" width="24" height="24" '
+            'class="h-6 w-6 shrink-0">'
+            f'<span class="truncate font-bold">{title}</span></a>'
+            '<button type="button" data-mobile-close class="inline-flex h-9 w-9 '
+            "shrink-0 items-center justify-center rounded-md opacity-70 "
+            "transition-colors hover:bg-accent hover:opacity-100 "
+            'focus:outline-none focus:ring-2 focus:ring-ring">'
+            '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" '
             'stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 '
-            '6l12 12"/></svg><span class="sr-only">Close</span></button>'
-            f'<a href="{home}" class="flex items-center"><img src="{logo}" '
-            f'alt="{title} Logo" width="24" height="24" class="mr-2">'
-            f'<span class="font-bold">{title}</span></a>'
-            '<div class="my-4 pl-6"><nav class="flex flex-col space-y-3">'
-            f"{''.join(mobile)}</nav></div></div></div></header>"
+            '6l12 12"/></svg><span class="sr-only">Close</span></button></div>'
+            f'<nav class="flex flex-col gap-1">{"".join(mobile)}</nav>'
+            f"{self._github(True)}</div></div></header>"
         )
 
     async def _layout(self, title, content, active=None, counts=None):
@@ -869,16 +921,17 @@ class Renderer:
                 f"{self.ui.card_icon_classes} {self.ui.card_icon_colors[kind]}",
             )
             cards.append(
-                f'<a href="{esc(href)}"><div class="group relative mx-auto flex '
-                "h-36 w-60 flex-col items-center overflow-hidden rounded-xl "
-                "border bg-card text-card-foreground shadow-sm transition "
-                "ease-in-out hover:scale-110 hover:bg-gradient-to-tr "
-                f'to-transparent {self.ui.card_gradients[kind]}">'
-                f'{icon}<div class="z-[1] mt-auto p-6 pt-0 text-center">'
-                '<div class="text-[3.5rem] font-bold leading-none">'
+                f'<a href="{esc(href)}" class="flex"><div class="group relative '
+                "flex h-28 w-full flex-col items-center overflow-hidden "
+                "rounded-xl border bg-card text-card-foreground shadow-sm "
+                "transition ease-in-out hover:bg-gradient-to-tr sm:h-36 "
+                f'sm:hover:scale-110 to-transparent {self.ui.card_gradients[kind]}">'
+                f'{icon}<div class="z-[1] mt-auto p-3 pt-0 text-center sm:p-6 '
+                'sm:pt-0"><div class="text-4xl font-bold leading-none '
+                'sm:text-[3.5rem]">'
                 f"{counts[kind]}</div>"
-                '<div class="text-2xl font-medium leading-none tracking-tight">'
-                f"{esc(title)}</div></div></div></a>"
+                '<div class="text-base font-medium leading-none tracking-tight '
+                f'sm:text-2xl">{esc(title)}</div></div></div></a>'
             )
         if player or staff:
             total = sum((await self.pun.counts(player, staff)).values())
@@ -890,8 +943,8 @@ class Renderer:
         content = self._default_page(
             self.c.site.title,
             self.lang.parse(self.d.pages.home.subtitle, total=total),
-            '<div class="mx-auto grid gap-4 sm:w-[496px] sm:grid-cols-2 '
-            'lg:w-[1024px] lg:grid-cols-4">'
+            '<div class="mx-auto grid w-full grid-cols-2 gap-3 px-4 '
+            'sm:w-[496px] sm:gap-4 sm:px-0 lg:w-[1024px] lg:grid-cols-4">'
             f'{"".join(cards)}</div><div class="mx-auto w-full '
             f'{self.ui.default_width}">{table}</div>',
             width=self.ui.home_width,
@@ -972,12 +1025,12 @@ class Renderer:
             '<div class="space-y-2 md:flex md:space-x-4">'
             f'<img src="{esc(skin.bust(player.get("name"), player.get("uuid")))}" '
             f'alt="{esc(player_name)}" width="192" height="192" '
-            'class="mx-auto h-48 w-48 rounded-lg object-contain"'
-            f"{bust_fb}>"
+            'class="mx-auto h-36 w-36 rounded-lg object-contain sm:h-48 '
+            f'sm:w-48"{bust_fb}>'
             '<div class="space-y-1 md:w-[350px] md:py-4"><h1 class="text-gradient '
-            "text-center text-4xl font-bold leading-tight tracking-tighter "
-            f'sm:text-5xl md:text-left">{esc(title)}</h1>'
-            '<div class="flex space-x-2 whitespace-nowrap">'
+            "text-center text-3xl font-bold leading-tight tracking-tighter "
+            f'sm:text-4xl md:text-left md:text-5xl">{esc(title)}</h1>'
+            '<div class="flex flex-wrap justify-center gap-2 md:justify-start">'
             f"{''.join(badges)}</div></div></div>"
         )
 
@@ -1137,9 +1190,10 @@ class Renderer:
         staff_body_fb = "" if console else self._fb(self._skin_fb("fullbody"))
         staff_bust_fb = "" if console else self._fb(self._skin_fb("bust"))
         return (
-            '<div class="rounded-2xl border bg-card p-6 text-center shadow-sm md:p-8">'
-            '<div class="flex flex-col items-center gap-8 md:flex-row '
-            'md:items-start md:justify-center">'
+            '<div class="rounded-2xl border bg-card p-4 text-center shadow-sm '
+            'sm:p-6 md:p-8">'
+            '<div class="flex flex-col items-center gap-4 sm:gap-6 md:flex-row '
+            'md:items-start md:justify-center md:gap-8">'
             '<div class="flex flex-1 flex-col items-center gap-4"><h2 class="text-xs '
             'font-semibold uppercase tracking-widest text-muted-foreground">'
             f"{esc(self.d.words.player)}</h2>"
@@ -1150,8 +1204,8 @@ class Renderer:
             f'md:h-[312px]"{body_fb}>'
             f'<img src="{esc(skin.bust(item["name"], item.get("uuid")))}" '
             f'alt="{player_name}" width="312" height="312" class="mx-auto '
-            "object-contain drop-shadow-xl transition ease-in-out "
-            f'group-hover:scale-105 md:hidden"{bust_fb}></a>'
+            "h-40 w-40 object-contain drop-shadow-xl transition ease-in-out "
+            f'group-hover:scale-105 sm:h-52 sm:w-52 md:hidden"{bust_fb}></a>'
             '<div class="flex items-center gap-2 rounded-full border bg-muted/50 '
             f'px-3 py-1"><img src="{esc(skin.face(item["name"], item.get("uuid")))}" '
             f'alt="{esc(self.ui.avatar_alt)}" width="24" height="24" '
@@ -1168,8 +1222,9 @@ class Renderer:
             "drop-shadow-xl transition ease-in-out group-hover:scale-105 "
             f'md:block md:h-[312px]"{staff_body_fb}>'
             f'<img src="{esc(staff_bust)}" alt="{staff_name}" width="312" '
-            'height="312" class="mx-auto object-contain drop-shadow-xl '
-            'transition ease-in-out group-hover:scale-105 md:hidden"'
+            'height="312" class="mx-auto h-40 w-40 object-contain '
+            "drop-shadow-xl transition ease-in-out group-hover:scale-105 "
+            'sm:h-52 sm:w-52 md:hidden"'
             f"{staff_bust_fb}>"
             '</div></a><div class="flex items-center gap-2 rounded-full border '
             f'bg-muted/50 px-3 py-1">{staff_icon}<p class="text-lg font-medium">'
@@ -1202,10 +1257,10 @@ class Renderer:
         )
         title = self.lang.parse(local.info.title, id=item["id"])
         content = (
-            '<div class="flex h-full flex-col items-center gap-4 px-4 py-8 '
-            'md:py-12 md:pb-8 lg:py-18"><div class="space-y-2"><h1 '
-            'class="text-gradient text-center text-4xl font-bold leading-tight '
-            f'tracking-tighter sm:text-5xl">{esc(title)}</h1><div class="flex '
+            '<div class="flex h-full flex-col items-center gap-4 px-4 py-6 '
+            'sm:py-8 md:py-12 md:pb-8 lg:py-18"><div class="space-y-2"><h1 '
+            'class="text-gradient text-center text-3xl font-bold leading-tight '
+            f'tracking-tighter sm:text-4xl md:text-5xl">{esc(title)}</h1><div class="flex '
             f'flex-wrap justify-center gap-2">{badge_html}</div></div>'
             '<section class="w-full max-w-5xl">'
             f"{self._info_card(kind, item)}</section></div>"
