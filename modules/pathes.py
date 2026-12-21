@@ -1,59 +1,57 @@
 from pathlib import Path
 
-ai = Path("db") / "ai" / "history.json"
+root = Path(__file__).resolve().parent.parent
 
-config = Path("configs")
-defaults = Path("defaults")
-db = Path("db")
+ai = root / "db" / "ai" / "history.json"
 
-crocoall = Path("db") / "crocodile" / "all.txt"
-crocomap = Path("db") / "crocodile" / "mappings.json"
-crocodile = Path("db") / "crocodile" / "game.json"
-pending_hints = Path("db") / "crocodile" / "pending_hints.json"
+config = root / "configs"
+defaults = root / "defaults"
+db = root / "db"
 
-mine = Path("db") / "timings" / "mine.json"
+crocomap = db / "crocodile" / "mappings.json"
+crocodile = db / "crocodile" / "game.json"
+pending_hints = db / "crocodile" / "pending_hints.json"
 
-blacklist = Path("db") / "users" / "blacklist.json"
-money = Path("db") / "users" / "money.json"
-nick = Path("db") / "users" / "nicks.json"
-wdraw = Path("db") / "users" / "withdraws.json"
-referrals = Path("db") / "users" / "referrals.json"
-crocostat = Path("db") / "users" / "crocodile_stat.json"
-hellomsg = Path("db") / "users" / "hellomsg.json"
-votes = Path("db") / "users" / "votes.json"
-mine_stat = Path("db") / "users" / "mine.json"
+mine = db / "timings" / "mine.json"
 
-items = Path("db") / "items.json"
-tickets = Path("db") / "tickets.json"
-mailing = Path("db") / "mailing.json"
-tasks = Path("db") / "tasks.json"
-data = Path("db") / "data.json"
-ghstars = Path("db") / "ghstars.json"
-shopc = Path("db") / "shop" / "current.json"
-shop = Path("configs") / "shop.yml"
-shopver = Path("db") / "shop" / "version.txt"
+blacklist = db / "users" / "blacklist.json"
+money = db / "users" / "money.json"
+nick = db / "users" / "nicks.json"
+wdraw = db / "users" / "withdraws.json"
+referrals = db / "users" / "referrals.json"
+crocostat = db / "users" / "crocodile_stat.json"
+votes = db / "users" / "votes.json"
+vote_seen = db / "users" / "vote_seen.json"
+mine_stat = db / "users" / "mine.json"
 
-cities = Path("db") / "cities" / "game.json"
-chk_city = Path("db") / "cities" / "cities.txt"
-bl_city = Path("db") / "cities" / "blacklist.txt"
+items = db / "items.json"
+tickets = db / "tickets.json"
+mailing = db / "mailing.json"
+tasks = db / "tasks.json"
+ghstars = db / "ghstars.json"
+shopc = db / "shop" / "current.json"
+shopver = db / "shop" / "version.txt"
 
-bot = Path("db") / "bot"
-states = Path("db") / "states"
-times = Path("db") / "time"
-notes = Path("db") / "notes"
-stats = Path("db") / "chat_stats"
+cities = db / "cities" / "game.json"
+chk_city = db / "cities" / "cities.txt"
+bl_city = db / "cities" / "blacklist.txt"
 
-log = Path("log")
+bot = db / "bot"
+states = db / "states"
+notes = db / "notes"
+stats = db / "chat_stats"
+
+log = root / "log"
 shop_log = log / "shop"
 
-old_states = Path("backup") / "states"
-backup_db = Path("backup") / "db"
+old_states = root / "backup" / "states"
+backup_db = root / "backup" / "db"
 
-font = Path("fonts") / "minecraft.ttf"
+font = root / "fonts" / "minecraft.ttf"
 
-chart = Path("charts") / "chart.png"
+chart = root / "charts" / "chart.png"
 
-pic = Path("images")
+pic = root / "images"
 states_pic = pic / "states"
 mini_pic = pic / "minimessage"
 mini_pic_bg = mini_pic / "bg.png"

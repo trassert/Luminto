@@ -24,6 +24,7 @@ class Generator:
         self.key_name = key_name
         self.filename = filename
         self._task: asyncio.Task | None = None
+        self._initial_task: asyncio.Task | None = None
         self._task_type: TaskType | None = None
         self._task_param: TaskParam | None = None
         self._next_run_timestamp: float | None = None
@@ -50,7 +51,7 @@ class Generator:
         last_run = (await self._get_task_data()).get("last_run")
         now = time.time()
         if last_run is None or now - last_run >= interval:
-            asyncio.create_task(self._safe_execute(func))
+            self._initial_task = asyncio.create_task(self._safe_execute(func))
             self._next_run_timestamp = now + interval
         else:
             self._next_run_timestamp = last_run + interval
@@ -67,8 +68,9 @@ class Generator:
             raise ValueError(msg) from e
         self._next_run_timestamp = self._get_next_daily_run(target_time)
         last_run = (await self._get_task_data()).get("last_run")
-        if last_run is None or last_run < self._next_run_timestamp - 86400:
-            asyncio.create_task(self._safe_execute(func))
+        due = self._next_run_timestamp - 86400
+        if last_run is None or last_run < due:
+            self._initial_task = asyncio.create_task(self._safe_execute(func))
         self._task = asyncio.create_task(
             self._worker(func, lambda: self._get_next_daily_run(target_time)),
         )
@@ -94,8 +96,10 @@ class Generator:
                 await func()
             else:
                 await asyncio.get_event_loop().run_in_executor(None, func)
+        except asyncio.CancelledError:
+            raise
         except Exception:
-            pass
+            logger.exception(f"Ошибка задачи {self.key_name}")
         finally:
             await self._update_task_data(start_time)
 
@@ -153,9 +157,11 @@ class Generator:
 
     def stop(self) -> None:
         """Останавливает задачу и сбрасывает внутренние состояния."""
-        if self._task and not self._task.done():
-            self._task.cancel()
+        for task in (self._task, self._initial_task):
+            if task and not task.done():
+                task.cancel()
         self._task = None
+        self._initial_task = None
         self._next_run_timestamp = None
 
     @classmethod

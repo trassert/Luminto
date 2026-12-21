@@ -17,6 +17,25 @@ if TYPE_CHECKING:
 logger.info(f"Загружен модуль {__name__}!")
 
 
+async def _require_manager(event: Message) -> str | None:
+    state_name = await states_helper.if_manager(event.sender_id)
+    if not state_name:
+        await event.reply(phrase.state.not_a_author)
+    return state_name
+
+
+async def _resolve_user(event: Message, raw: str = "") -> int | None:
+    try:
+        user_id = await func.get_id(raw) if raw else None
+    except Exception:
+        user_id = None
+    if user_id is None:
+        msg_id = func.get_reply_message_id(event)
+        if msg_id:
+            user_id = await func.get_author_by_msgid(event.chat_id, msg_id)
+    return user_id
+
+
 async def _check_and_update_tier(
     state, players_len: int, name_cap: str
 ) -> None:
@@ -142,9 +161,9 @@ async def state_make_empty(event: Message) -> Message:
 
 @func.new_command(r"/г налог(.*)")
 async def state_tax(event: Message) -> Message:
-    state_name = await states_helper.if_manager(event.sender_id)
+    state_name = await _require_manager(event)
     if not state_name:
-        return await event.reply(phrase.state.not_a_author)
+        return None
 
     arg = event.pattern_match.group(1).strip()
     if not arg or not re.fullmatch(r"-?\d+", arg):
@@ -167,9 +186,9 @@ async def state_tax(event: Message) -> Message:
     ],
 )
 async def state_collecttax(event: Message) -> Message:
-    state_name = await states_helper.if_manager(event.sender_id)
+    state_name = await _require_manager(event)
     if not state_name:
-        return await event.reply(phrase.state.not_a_author)
+        return None
 
     state = await states_helper.State(state_name)
     if state.tax <= 0:
@@ -204,9 +223,9 @@ async def state_collecttax(event: Message) -> Message:
 
 @func.new_command(r"/г неуплата(.*)")
 async def state_tax_nonpayment(event: Message) -> Message:
-    state_name = await states_helper.if_manager(event.sender_id)
+    state_name = await _require_manager(event)
     if not state_name:
-        return await event.reply(phrase.state.not_a_author)
+        return None
 
     arg = event.pattern_match.group(1).strip().lower()
     if not arg:
@@ -233,9 +252,9 @@ async def state_tax_nonpayment(event: Message) -> Message:
 
 @func.new_command(r"/г периодналогов(.*)")
 async def state_tax_period(event: Message) -> Message:
-    state_name = await states_helper.if_manager(event.sender_id)
+    state_name = await _require_manager(event)
     if not state_name:
-        return await event.reply(phrase.state.not_a_author)
+        return None
 
     arg = event.pattern_match.group(1).strip()
     if not arg or not re.fullmatch(r"-?\d+", arg):
@@ -243,7 +262,7 @@ async def state_tax_period(event: Message) -> Message:
 
     period = int(arg)
     if period <= 0:
-        period = 7
+        period = config.cfg.States.DefaultTaxPeriod
 
     await (await states_helper.State(state_name)).change("tax_period", period)
     return await event.reply(phrase.state.tax_period_set.format(period))
@@ -333,9 +352,17 @@ async def state_get(event: Message):
     else:
         recognition_val = phrase.state.status_not_recognized
 
-    tax_val = "Отключён" if state.tax <= 0 else f"{state.tax} аметистов"
+    tax_val = (
+        "Отключён"
+        if state.tax <= 0
+        else formatter.value_to_str(state.tax, phrase.currency)
+    )
     nonpayment_val = "ничего" if state.tax_nonpayment == "nothing" else "кик"
-    period_val = str(state.tax_period if state.tax_period > 0 else 7)
+    period_val = str(
+        state.tax_period
+        if state.tax_period > 0
+        else config.cfg.States.DefaultTaxPeriod
+    )
 
     players = list(state.players)
     names = await asyncio.gather(
@@ -343,7 +370,7 @@ async def state_get(event: Message):
     )
     names = [n or str(p) for n, p in zip(names, players, strict=False)]
 
-    max_show = 50
+    max_show = config.cfg.States.MaxPlayersShow
     list_players = ", ".join(names[:max_show])
     if len(names) > max_show:
         list_players += " " + phrase.state.ban_list_more.format(
@@ -478,9 +505,9 @@ async def state_rem(event: Message) -> Message:
     ],
 )
 async def state_desc(event: Message) -> Message:
-    state_name = await states_helper.if_manager(event.sender_id)
+    state_name = await _require_manager(event)
     if not state_name:
-        return await event.reply(phrase.state.not_a_author)
+        return None
 
     new_desc = event.pattern_match.group(1).strip()
     if len(new_desc) > config.cfg.DescriptionsMaxLen:
@@ -494,11 +521,15 @@ async def state_desc(event: Message) -> Message:
 
 @func.new_command([r"/г корды\s(.+)", r"/г координаты\s(.+)"])
 async def state_coords(event: Message) -> Message:
-    state_name = await states_helper.if_manager(event.sender_id)
+    state_name = await _require_manager(event)
     if not state_name:
-        return await event.reply(phrase.state.not_a_author)
+        return None
 
-    coords = [str(int(x)) for x in event.pattern_match.group(1).strip().split()]
+    raw_coords = event.pattern_match.group(1).strip().split()
+    try:
+        coords = [str(int(x)) for x in raw_coords]
+    except ValueError:
+        return await event.reply(phrase.state.howto_change_coords)
     if len(coords) != 3:
         return await event.reply(phrase.state.howto_change_coords)
 
@@ -510,9 +541,9 @@ async def state_coords(event: Message) -> Message:
 
 @func.new_command([r"/г входы\s(.+)", r"/г вступления\s(.+)"])
 async def state_enter_arg(event: Message) -> Message:
-    state_name = await states_helper.if_manager(event.sender_id)
+    state_name = await _require_manager(event)
     if not state_name:
-        return await event.reply(phrase.state.not_a_author)
+        return None
 
     state = await states_helper.State(state_name)
     arg = event.pattern_match.group(1).strip().lower()
@@ -600,9 +631,9 @@ async def state_add_money(event: Message) -> Message:
     ],
 )
 async def state_rem_money(event: Message) -> Message:
-    state_name = await states_helper.if_manager(event.sender_id)
+    state_name = await _require_manager(event)
     if not state_name:
-        return await event.reply(phrase.state.not_a_author)
+        return None
 
     state = await states_helper.State(state_name)
     arg = event.pattern_match.group(1).strip().lower()
@@ -637,20 +668,13 @@ async def state_rem_money(event: Message) -> Message:
     ],
 )
 async def state_kick_user(event: Message) -> Message:
-    state_name = await states_helper.if_manager(event.sender_id)
+    state_name = await _require_manager(event)
     if not state_name:
-        return await event.reply(phrase.state.not_a_author)
+        return None
 
-    try:
-        user_id = await func.get_id(event.pattern_match.group(1).strip())
-    except Exception:
-        user_id = None
-
+    user_id = await _resolve_user(event, event.pattern_match.group(1).strip())
     if user_id is None:
-        msg_id = func.get_reply_message_id(event)
-        if not msg_id:
-            return await event.reply(phrase.state.player_not_in)
-        user_id = await func.get_author_by_msgid(event.chat_id, msg_id)
+        return await event.reply(phrase.state.player_not_in)
 
     state = await states_helper.State(state_name)
     if user_id not in state.players:
@@ -686,33 +710,42 @@ async def state_kick_user(event: Message) -> Message:
     ],
 )
 async def state_rename(event: Message) -> Message:
-    state_name = await states_helper.if_manager(event.sender_id)
+    state_name = await _require_manager(event)
     if not state_name:
-        return await event.reply(phrase.state.not_a_author)
+        return None
 
-    new_name = event.pattern_match.group(1).strip()
-    if await states_helper.exists(new_name.capitalize()):
+    new_name = event.pattern_match.group(1).strip().capitalize()
+    if len(new_name) > 28:
+        return await event.reply(phrase.state.too_long)
+    if not re.fullmatch(r"^[а-яА-ЯёЁa-zA-Z\- ]+$", new_name) or re.fullmatch(
+        r"^[\- ]+$", new_name
+    ):
+        return await event.reply(phrase.state.not_valid)
+    if await states_helper.exists(new_name):
         return await event.reply(phrase.state.already_here)
 
-    return await event.reply(
-        phrase.state.rename.format(new_name.capitalize()),
-        buttons=[
-            [
-                Button.inline(
-                    phrase.state.button_rename,
-                    f"state.rn.{new_name}.{event.sender_id}".encode(),
-                ),
-            ]
-        ],
-        parse_mode="html",
-    )
+    try:
+        return await event.reply(
+            phrase.state.rename.format(new_name),
+            buttons=[
+                [
+                    Button.inline(
+                        phrase.state.button_rename,
+                        f"state.rn.{new_name}.{event.sender_id}".encode(),
+                    ),
+                ]
+            ],
+            parse_mode="html",
+        )
+    except tgerrors.ButtonDataInvalidError:
+        return await event.reply(phrase.state.too_long)
 
 
 @func.new_command([r"/г pic$", r"/г картинка$", r"/г фото$"])
 async def state_pic(event: Message) -> Message:
-    state_name = await states_helper.if_manager(event.sender_id)
+    state_name = await _require_manager(event)
     if not state_name:
-        return await event.reply(phrase.state.not_a_author)
+        return None
     if not event.photo:
         return await event.reply(phrase.state.no_pic)
 
@@ -812,14 +845,7 @@ async def state_transfer(event: Message) -> Message:
     if not state_name:
         return await event.reply(phrase.state.not_a_author)
 
-    try:
-        user_id = await func.get_id(event.pattern_match.group(1).strip())
-    except Exception:
-        msg_id = func.get_reply_message_id(event)
-        if not msg_id:
-            return await event.reply(phrase.state.invalid_new)
-        user_id = await func.get_author_by_msgid(event.chat_id, msg_id)
-
+    user_id = await _resolve_user(event, event.pattern_match.group(1).strip())
     if user_id is None:
         return await event.reply(phrase.state.invalid_new)
     if user_id == event.sender_id:
@@ -863,14 +889,7 @@ async def state_deputy_set(event: Message) -> Message:
     if not state_name:
         return await event.reply(phrase.state.not_a_author)
 
-    try:
-        user_id = await func.get_id(event.pattern_match.group(1).strip())
-    except Exception:
-        msg_id = func.get_reply_message_id(event)
-        if not msg_id:
-            return await event.reply(phrase.state.deputy_no_player)
-        user_id = await func.get_author_by_msgid(event.chat_id, msg_id)
-
+    user_id = await _resolve_user(event, event.pattern_match.group(1).strip())
     if user_id is None:
         return await event.reply(phrase.state.deputy_no_player)
     if user_id == event.sender_id:
@@ -903,14 +922,7 @@ async def state_deputy_remove(event: Message) -> Message:
     if not state_name:
         return await event.reply(phrase.state.not_a_author)
 
-    try:
-        user_id = await func.get_id(event.pattern_match.group(1).strip())
-    except Exception:
-        msg_id = func.get_reply_message_id(event)
-        if not msg_id:
-            return await event.reply(phrase.state.deputy_no_player)
-        user_id = await func.get_author_by_msgid(event.chat_id, msg_id)
-
+    user_id = await _resolve_user(event, event.pattern_match.group(1).strip())
     if user_id is None:
         return await event.reply(phrase.state.deputy_no_player)
 
@@ -928,22 +940,12 @@ async def state_deputy_remove(event: Message) -> Message:
 
 @func.new_command([r"/г запретить въезд(.*)"])
 async def state_ban_enter(event: Message) -> Message:
-    state_name = await states_helper.if_manager(event.sender_id)
+    state_name = await _require_manager(event)
     if not state_name:
-        return await event.reply(phrase.state.not_a_author)
+        return None
 
     arg = event.pattern_match.group(1).strip()
-    try:
-        user_id = await func.get_id(arg) if arg else None
-    except Exception:
-        user_id = None
-
-    if user_id is None:
-        msg_id = func.get_reply_message_id(event)
-        if not msg_id:
-            return await event.reply(phrase.state.ban_enter_no_player)
-        user_id = await func.get_author_by_msgid(event.chat_id, msg_id)
-
+    user_id = await _resolve_user(event, arg)
     if user_id is None:
         return await event.reply(phrase.state.ban_enter_no_player)
     if user_id == event.sender_id:
@@ -988,22 +990,12 @@ async def state_ban_enter(event: Message) -> Message:
 
 @func.new_command([r"/г разрешить въезд(.*)"])
 async def state_unban_enter(event: Message) -> Message:
-    state_name = await states_helper.if_manager(event.sender_id)
+    state_name = await _require_manager(event)
     if not state_name:
-        return await event.reply(phrase.state.not_a_author)
+        return None
 
     arg = event.pattern_match.group(1).strip()
-    try:
-        user_id = await func.get_id(arg) if arg else None
-    except Exception:
-        user_id = None
-
-    if user_id is None:
-        msg_id = func.get_reply_message_id(event)
-        if not msg_id:
-            return await event.reply(phrase.state.unban_enter_no_player)
-        user_id = await func.get_author_by_msgid(event.chat_id, msg_id)
-
+    user_id = await _resolve_user(event, arg)
     if user_id is None:
         return await event.reply(phrase.state.unban_enter_no_player)
 
@@ -1023,9 +1015,9 @@ async def state_unban_enter(event: Message) -> Message:
 
 @func.new_command([r"/г банлист$"])
 async def state_ban_list(event: Message) -> Message:
-    state_name = await states_helper.if_manager(event.sender_id)
+    state_name = await _require_manager(event)
     if not state_name:
-        return await event.reply(phrase.state.not_a_author)
+        return None
 
     state = await states_helper.State(state_name)
     banned = list(state.banned)
@@ -1037,7 +1029,7 @@ async def state_ban_list(event: Message) -> Message:
     )
     names = [n or str(p) for n, p in zip(names, banned, strict=False)]
 
-    max_per_msg = 150
+    max_per_msg = config.cfg.States.MaxListPerMessage
     header = phrase.state.ban_list_header.format(count=len(names))
     lines = [header]
     for n, name in enumerate(names[:max_per_msg], 1):

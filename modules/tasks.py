@@ -1,3 +1,4 @@
+import asyncio
 import shutil
 from datetime import datetime, timedelta
 
@@ -24,6 +25,8 @@ async def update_shop():
     try:
         await shop.version(update=True)
         theme = await shop.update()
+        if not theme:
+            return
 
         await client.send_message(
             config.chats.chat,
@@ -59,9 +62,7 @@ async def rewards():
 
 
 async def pay_state_taxes() -> None:
-    from .telegram import (
-        func,
-    )  #! fix has no attribute 'new_command'
+    from .telegram import func
 
     logger.info("Проверяем налоги государств..")
     states = await states_helper.get_all()
@@ -72,6 +73,12 @@ async def pay_state_taxes() -> None:
         if state.tax <= 0:
             logger.info(f"Налог государства {state_name} отключён")
             continue
+        try:
+            last = datetime.strptime(state.tax_last_date, "%Y.%m.%d")
+            if (datetime.now() - last).days < state.tax_period:
+                continue
+        except ValueError, AttributeError:
+            pass
         ptx_result = await state.pay_tax()
         for kicked_player in ptx_result["kicked"]:
             await client.send_message(
@@ -95,10 +102,12 @@ async def remove_states() -> None:
     today: datetime = datetime.now()
     for state in states:
         state_info = states[state]
-        state_date = list(map(int, state_info["date"].split(".")))
+        try:
+            state_date = datetime.strptime(state_info["date"], "%Y.%m.%d")
+        except KeyError, ValueError:
+            continue
         if (len(state_info["players"]) == 0) and (
-            today - datetime(state_date[0], state_date[1], state_date[2])
-            > timedelta(days=config.cfg.DaysToStatesRemove)
+            today - state_date > timedelta(days=config.cfg.DaysToStatesRemove)
         ):
             await states_helper.remove(state)
             logger.warning(f"Государство {state} распалось")
@@ -120,7 +129,9 @@ async def backup_db() -> None:
 
     dest = backup_root / datetime.now().strftime("%Y-%m-%d")
     try:
-        shutil.copytree(pathes.db, dest, dirs_exist_ok=True)
+        await asyncio.to_thread(
+            shutil.copytree, pathes.db, dest, dirs_exist_ok=True
+        )
         logger.info(f"Создан бекап DB: {dest}")
     except Exception:
         logger.exception("Ошибка при создании бекапа базы данных")
@@ -138,9 +149,10 @@ async def backup_db() -> None:
         key=lambda p: p.name,
     )
 
-    for old_backup in backups[:-3]:
+    keep = max(1, config.cfg.BackupsToKeep)
+    for old_backup in backups[:-keep]:
         try:
-            shutil.rmtree(old_backup)
+            await asyncio.to_thread(shutil.rmtree, old_backup)
             logger.info(f"Удалён старый бекап: {old_backup}")
         except Exception:
             logger.exception(f"Не удалось удалить старый бекап: {old_backup}")

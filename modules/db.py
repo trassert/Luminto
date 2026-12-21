@@ -2,7 +2,6 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from random import choice, randint
 from time import time
-from typing import TypedDict
 
 import asyncmy
 from loguru import logger
@@ -15,13 +14,19 @@ logger.info(f"Загружен модуль {__name__}!")
 async def get_money(id: int) -> int:
     """Получение баланса с защитой от чтения во время записи."""
     id_str = str(id)
-    data = await files.load_json_async(pathes.money)
+    try:
+        data = await files.load_json_async(pathes.money)
+    except FileNotFoundError:
+        return 0
     return data.get(id_str, 0)
 
 
 async def get_all_money():
     """Получить все деньги"""
-    data = await files.load_json_async(pathes.money)
+    try:
+        data = await files.load_json_async(pathes.money)
+    except FileNotFoundError:
+        return 0
     return sum(data.values())
 
 
@@ -81,6 +86,27 @@ async def transfer_money(sender: int, recipient: int, amount: int) -> bool:
     if success:
         logger.info(f"Перевод {amount}: {sender} -> {recipient}")
     return success
+
+
+async def try_deduct_many(
+    ids: list[int], count: int
+) -> tuple[list[int], list[int]]:
+    if not ids:
+        return [], []
+
+    def _updater(data: dict) -> tuple[list[int], list[int]]:
+        paid, failed = [], []
+        for user_id in ids:
+            key = str(user_id)
+            balance = data.get(key, 0)
+            if balance < count:
+                failed.append(user_id)
+            else:
+                data[key] = balance - count
+                paid.append(user_id)
+        return paid, failed
+
+    return await files.update_json_async(pathes.money, _updater, indent=True)
 
 
 async def check_and_update_withdraw_limit(
@@ -159,8 +185,30 @@ class Statistic:
         }
         return filtered if data else sum(filtered.values())
 
+    async def get_summary(self, nick: str) -> tuple[int, int, int, int]:
+        filepath = pathes.stats / f"{nick}.json"
+        try:
+            stats = await files.load_json_async(filepath)
+        except FileNotFoundError:
+            stats = {datetime.now().strftime("%Y.%m.%d"): 0}
+            await files.save_json_async(filepath, stats, sort_keys=True)
+            return 0, 0, 0, 0
+        now = datetime.now()
+        day = week = month = 0
+        for date_str, value in stats.items():
+            date = datetime.strptime(date_str, "%Y.%m.%d")
+            if date >= now - timedelta(days=1):
+                day += value
+            if date >= now - timedelta(days=7):
+                week += value
+            if date >= now - timedelta(days=30):
+                month += value
+        return day, week, month, sum(stats.values())
+
     async def get_all(self, all_days=False):
         data = {}
+        if not pathes.stats.exists():
+            return []
         for file in pathes.stats.iterdir():
             if file.suffix != ".json":
                 continue
@@ -173,7 +221,7 @@ class Statistic:
                 )
                 continue
             else:
-                if nick_stat > 1:
+                if nick_stat > 0:
                     data[nick] = nick_stat
         return sorted(data.items(), key=lambda item: item[1], reverse=True)
 
@@ -193,15 +241,16 @@ class Statistic:
             raise ValueError(msg)
         now = date or datetime.now().strftime("%Y.%m.%d")
         filepath = pathes.stats / f"{target_nick}.json"
-        try:
-            stats = await files.load_json_async(filepath)
-        except FileNotFoundError:
-            stats = {}
-        stats[now] = stats.get(now, 0) + 1
-        await files.save_json_async(filepath, stats, sort_keys=True)
+
+        def _updater(stats: dict) -> None:
+            stats[now] = stats.get(now, 0) + 1
+
+        await files.update_json_async(filepath, _updater, sort_keys=True)
 
     async def get_raw(self) -> dict[str, int]:
         totals = defaultdict(int)
+        if not pathes.stats.exists():
+            return {}
         for json_file in pathes.stats.iterdir():
             if json_file.suffix != ".json":
                 continue
@@ -426,14 +475,15 @@ class CitiesGame:
         )
 
     def end_game(self):
+        old_id = self.data.get("id", 0)
         self.data = self._default_data()
-        self.data["id"] = (self.data.get("id", 0) + 1) % 10 or 1
+        self.data["id"] = old_id + 1
         self.logger("Экземпляр Города закончен.")
         self._save_data()
 
     def start_game(self):
         city = choice(self._cities_list)
-        self.data["id"] = (self.data.get("id", 0) + 1) % 10 or 1
+        self.data["id"] = self.data.get("id", 0) + 1
         self.data["status"] = True
         self.data["current_game"]["last_city"] = city
         self.data["current_game"]["current_player_id"] = choice(
@@ -500,8 +550,11 @@ class CitiesGame:
 
 async def mailing_get():
     users = (await nicks.get_all()).values()
-    data = await files.load_json_async(pathes.mailing)
-    unsub_set = set(data["unsub"])
+    try:
+        data = await files.load_json_async(pathes.mailing)
+    except FileNotFoundError:
+        data = {}
+    unsub_set = set(data.get("unsub", []))
     return [x for x in users if x not in unsub_set]
 
 
@@ -511,7 +564,7 @@ async def _set_subscription(id: int, subscribe: bool) -> bool:
         raise TypeError(msg)
 
     def _updater(data: dict) -> bool:
-        unsub = data["unsub"]
+        unsub = data.setdefault("unsub", [])
         if subscribe == (id not in unsub):
             return False
         unsub.remove(id) if subscribe else unsub.append(id)
@@ -528,12 +581,6 @@ async def mailing_rmsub(id: int) -> bool:
     return await _set_subscription(id, subscribe=False)
 
 
-async def get_votes(player: str) -> int:
-    player = str(player)
-    data = await files.load_json_async(pathes.votes)
-    return data.get(player, 0)
-
-
 async def add_votes(player: str, count: int = 1) -> None:
     player = str(player)
 
@@ -543,9 +590,39 @@ async def add_votes(player: str, count: int = 1) -> None:
     await files.update_json_async(pathes.votes, _updater)
 
 
+async def is_vote_new(source: str, player: str, timestamp: str) -> bool:
+    key = f"{source}:{player}:{timestamp}"
+
+    def _updater(data: dict) -> bool:
+        if key in data:
+            return False
+        data[key] = int(time())
+        return True
+
+    return await files.update_json_async(pathes.vote_seen, _updater)
+
+
+_crocomap_cache: dict | None = None
+
+
+async def _crocomap() -> dict:
+    global _crocomap_cache
+    if _crocomap_cache is None:
+        try:
+            _crocomap_cache = await files.load_json_async(pathes.crocomap)
+        except FileNotFoundError:
+            _crocomap_cache = {}
+    return _crocomap_cache
+
+
 async def get_crocodile_word() -> str:
-    words = await files.load_json_async(pathes.crocomap)
+    words = await _crocomap()
     return choice(list(words))
+
+
+async def get_crocodile_hint(word: str) -> str | None:
+    hints = (await _crocomap()).get(word)
+    return choice(hints) if hints else None
 
 
 async def add_pending_hint(
@@ -553,108 +630,81 @@ async def add_pending_hint(
     hint_string: str,
     word: str,
 ) -> int:
-    data = await files.load_json_async(pathes.pending_hints)
-    pending_id = max((int(k) for k in data), default=0) + 1
-    data[str(pending_id)] = {
-        "user": str(user_id),
-        "hint": str(hint_string),
-        "word": str(word),
-    }
-    await files.save_json_async(pathes.pending_hints, data, indent=True)
-    return pending_id
+    def _updater(data: dict) -> int:
+        pending_id = max((int(k) for k in data), default=0) + 1
+        data[str(pending_id)] = {
+            "user": str(user_id),
+            "hint": str(hint_string),
+            "word": str(word),
+        }
+        return pending_id
+
+    return await files.update_json_async(
+        pathes.pending_hints, _updater, indent=True
+    )
 
 
 async def remove_pending_hint(id: int | str):
-    data = await files.load_json_async(pathes.pending_hints)
-    if str(id) not in data:
-        return None
-    del data[str(id)]
-    await files.save_json_async(pathes.pending_hints, data, indent=True)
-    return True
+    def _updater(data: dict) -> bool | None:
+        if str(id) not in data:
+            return None
+        del data[str(id)]
+        return True
+
+    return await files.update_json_async(
+        pathes.pending_hints, _updater, indent=True
+    )
 
 
 async def get_latest_pending_hint() -> dict:
-    data = await files.load_json_async(pathes.pending_hints)
     try:
-        hint_id = list(data.keys())[-1]
-    except IndexError:
+        data = await files.load_json_async(pathes.pending_hints)
+    except FileNotFoundError:
         return {}
+    if not data:
+        return {}
+    hint_id = max(data, key=int)
     hint = data.get(hint_id, {})
     hint["id"] = hint_id
     return hint
 
 
 async def get_hint_byid(id: str | int) -> dict | None:
-    data = await files.load_json_async(pathes.pending_hints)
+    try:
+        data = await files.load_json_async(pathes.pending_hints)
+    except FileNotFoundError:
+        return None
     return data.get(str(id))
 
 
 async def append_hint(word: str, hint: str):
-    data = await files.load_json_async(pathes.crocomap)
-    word_hints = data.get(word, [])
-    if hint not in word_hints:
-        word_hints.append(hint)
-    data[word] = word_hints
-    await files.save_json_async(pathes.crocomap, data, indent=True)
+    global _crocomap_cache
+
+    def _updater(data: dict) -> None:
+        word_hints = data.get(word, [])
+        if hint not in word_hints:
+            word_hints.append(hint)
+        data[word] = word_hints
+
+    await files.update_json_async(pathes.crocomap, _updater, indent=True)
+    _crocomap_cache = None
 
 
 async def add_mine_top(id: int | str, count: int):
     id = str(id)
-    data = await files.load_json_async(pathes.mine_stat)
-    data[id] = data.get(id, 0) + int(count)
-    await files.save_json_async(pathes.mine_stat, data, indent=True)
+
+    def _updater(data: dict) -> None:
+        data[id] = data.get(id, 0) + int(count)
+
+    await files.update_json_async(pathes.mine_stat, _updater, indent=True)
 
 
-async def get_mine_top() -> list[list[str, int]]:
-    return sorted(
-        (await files.load_json_async(pathes.mine_stat)).items(),
-        key=lambda x: -x[1],
-    )
-
-
-class Item(TypedDict):
-    author_id: int
-    item: str
-    count: int
-    price: int
-
-
-async def add_item(
-    id: str,
-    author_id: int,
-    item: str,
-    count: int,
-    price: int,
-) -> None:
-    """Добавляет новый товар по ID. Перезаписывает, если уже существует."""
-    data = await files.load_json_async(pathes.items)
-    data[str(id)] = {
-        "author_id": author_id,
-        "item": item,
-        "count": count,
-        "price": price,
-    }
-    await files.save_json_async(pathes.items, data, indent=True)
-
-
-async def get_item(id: str) -> Item | None:
-    """Возвращает товар по ID или None, если не найден."""
-    data = await files.load_json_async(pathes.items)
-    raw_item = data.get(str(id))
-    if raw_item is None:
-        return None
-    return raw_item
-
-
-async def remove_item(id: str) -> bool:
-    """Удаляет товар по ID. Возвращает True, если существовал и удалён."""
-    data = await files.load_json_async(pathes.items)
-    id = str(id)
-    if id not in data:
-        return False
-    del data[id]
-    await files.save_json_async(pathes.items, data, indent=True)
-    return True
+async def get_mine_top() -> list[tuple[str, int]]:
+    try:
+        data = await files.load_json_async(pathes.mine_stat)
+    except FileNotFoundError:
+        return []
+    return sorted(data.items(), key=lambda x: -x[1])
 
 
 class CrocodileGame:
@@ -665,22 +715,11 @@ class CrocodileGame:
     def _load_data(self):
         try:
             return files.load_json_sync(self.data_file)
-        except FileNotFoundError:
+        except FileNotFoundError, ValueError:
             return {"bets": {}, "current_game": {}}
 
     async def _save_data(self, data):
         await files.save_json_async(self.data_file, data)
-
-    async def add_bet(self, user_id: int, bet: int):
-        """Добавляет (или уменьшает) ставку пользователя. Возвращает True/False."""
-        bets = self.data.setdefault("bets", {})
-        cur = bets.get(str(user_id), 0) + bet
-        if cur < 0:
-            return False
-        bets[str(user_id)] = cur
-        self.data["bets"] = bets
-        await self._save_data(self.data)
-        return True
 
     def get_current(self):
         """Возвращает текущее состояние игры или 0, если игры нет."""

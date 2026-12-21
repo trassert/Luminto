@@ -24,12 +24,13 @@ import random
 import re
 import string
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 from loguru import logger
 from PIL import Image, ImageDraw, ImageFont
 
-from . import pathes
+from . import config, pathes
 
 logger.info(f"Загружен модуль {__name__}")
 
@@ -575,16 +576,21 @@ class Renderer:
         img.alpha_composite(tile, (x - m, baseline - asc - m))
 
 
+@lru_cache(maxsize=8)
+def _get_font_bank(path: Path, scale: int, extra: tuple) -> FontBank:
+    return FontBank(path, scale, dict(extra))
+
+
 def render(
     text: str,
     out_path: Path,
     font_path: Path = pathes.font,
-    scale: int = 12,
+    scale: int | None = None,
     shadow: bool = True,
     bg: tuple = (38, 38, 38),
     bg_image: Path = pathes.mini_pic_bg,
     extra_fonts=None,
-    max_len: int = 16,
+    max_len: int | None = None,
 ):
     """
     Рендерит MiniMessage в PNG.
@@ -601,15 +607,27 @@ def render(
 
     Returns: Image.Image (PIL) или False, если текст слишком длинный.
     """
-    if isinstance(bg_image, (str, Path)):
-        bg_image = Image.open(bg_image)
+    scale = config.cfg.MiniMessage.Scale if scale is None else scale
+    max_len = config.cfg.MiniMessage.MaxLen if max_len is None else max_len
     tree = parse_minimessage(text)
     flat: list = []
     flatten(tree, Ctx(), flat)
     visible = sum(1 for it in flat if it is not None)
     if isinstance(max_len, int) and visible > max_len:
         return False
-    bank = FontBank(Path(font_path), scale, extra_fonts or {})
-    img = Renderer(bank, shadow=shadow, bg=bg, bg_image=bg_image).render(flat)
-    img.save(out_path)
-    return img
+    opened = None
+    if isinstance(bg_image, (str, Path)):
+        opened = Image.open(bg_image)
+        bg_image = opened
+    try:
+        bank = _get_font_bank(
+            Path(font_path), scale, tuple(sorted((extra_fonts or {}).items()))
+        )
+        img = Renderer(bank, shadow=shadow, bg=bg, bg_image=bg_image).render(
+            flat
+        )
+        img.save(out_path)
+        return img
+    finally:
+        if opened is not None:
+            opened.close()

@@ -9,6 +9,7 @@ log.setup()
 
 async def main():
     from modules import config, db, task_gen, tasks, webhooks
+    from modules.ai import Ai
     from modules.telegram import games
     from modules.telegram.client import aio, client, dp
 
@@ -25,7 +26,10 @@ async def main():
     logger.info("Бот запущен.")
 
     await webhooks.server()
-    await dp.start_polling(aio, handle_signals=True)
+    try:
+        await dp.start_polling(aio, handle_signals=True)
+    finally:
+        await Ai.close()
 
 
 if __name__ == "__main__":

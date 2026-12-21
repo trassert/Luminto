@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime
 from random import choice
 
@@ -5,7 +6,7 @@ from loguru import logger
 from telethon import Button, events
 from telethon.tl.types import Message
 
-from .. import files, formatter, pathes, phrase, shop, task_gen
+from .. import config, files, formatter, pathes, phrase, shop, task_gen
 from . import func
 
 logger.info(f"Загружен модуль {__name__}!")
@@ -15,12 +16,19 @@ logger.info(f"Загружен модуль {__name__}!")
     [r"/shop", r"/шоп$", r"/магазин$", r"магазин$", r"shop$", r"шоп$"]
 )
 async def shop_command(event: Message):
-    shop_data = await shop.get()
+    try:
+        shop_data = await shop.get()
+    except FileNotFoundError:
+        return await event.reply(phrase.shop.shop_theme_error)
     version = await shop.version()
-    theme_data = phrase.shop_quotes[shop_data.pop("theme")]
+    if not (theme := shop_data.pop("theme", None)):
+        return await event.reply(phrase.shop.shop_theme_error)
+    theme_data = phrase.shop_quotes[theme]
 
     items, btns = [], []
-    for i, (name, info) in enumerate(list(shop_data.items())[:5]):
+    for i, (name, info) in enumerate(
+        list(shop_data.items())[: config.cfg.ShopItems]
+    ):
         val = info["value"]
         items.append(
             f"{i + 1}. {name}{' (' + str(val) + ')' if val != 1 else ''} - "
@@ -35,7 +43,7 @@ async def shop_command(event: Message):
             quote=choice(theme_data["quotes"]),
             emo=theme_data["emo"],
             items="\n".join(items),
-            clock=formatter.fmtime(await task_gen.UpdateShopTask.info()),
+            clock=formatter.fmtime(await task_gen.UpdateShopTask.info() or 0),
         ),
         buttons=[btns],
     )
@@ -61,14 +69,17 @@ async def get_player_purchases(nick: str, limit: int = 50) -> list[dict]:
     nick_lower = nick.lower()
     purchases = []
 
-    for log_file in sorted(pathes.shop_log.glob("*.log")):
+    log_files = await asyncio.to_thread(
+        lambda: sorted(pathes.shop_log.glob("*.log"))
+    )
+    for log_file in log_files:
         try:
             date_str = log_file.stem
             date_obj = (
                 datetime.strptime(date_str, "%Y.%m.%d") if date_str else now
             )
             date_disp = (
-                date_str.replace("2026.", "26.")
+                date_obj.strftime("%d.%m.%Y")
                 if date_str
                 else now.strftime("%d.%m.%Y")
             )
@@ -111,8 +122,9 @@ def create_pagination_message(
     nick: str,
     items: list[dict],
     page: int = 0,
-    per_page: int = 5,
+    per_page: int | None = None,
 ) -> tuple:
+    per_page = config.cfg.ShopItems if per_page is None else per_page
     total = len(items)
     pages = (total + per_page - 1) // per_page if total > 0 else 1
     page = max(0, min(page, pages - 1))
@@ -167,11 +179,9 @@ def create_pagination_message(
     min_role=2,
 )
 async def logshop_command(event: Message):
-    parts = event.raw_text.split(maxsplit=1)
-    if len(parts) < 2:
+    nick = event.pattern_match.group(1).strip()
+    if not nick:
         return await event.reply(phrase.shop.logshop_use)
-
-    nick = parts[1].strip()
     if not formatter.is_valid_mc_nick(nick):
         return await event.reply(phrase.shop.incorrect_nick)
 
@@ -243,13 +253,14 @@ async def logshop_stats_command(event: Message):
         total=total,
         items=len(items),
     )
+    limit = config.cfg.ShopStatsItems
     if items:
         msg += (
             phrase.shop.stats_items
             + "\n"
-            + "\n".join(f"  • {item}" for item in sorted(items)[:10])
+            + "\n".join(f"  • {item}" for item in sorted(items)[:limit])
         )
-        if len(items) > 10:
-            msg += phrase.shop.stats_more.format(count=len(items) - 10)
+        if len(items) > limit:
+            msg += phrase.shop.stats_more.format(count=len(items) - limit)
 
     return await event.reply(msg)

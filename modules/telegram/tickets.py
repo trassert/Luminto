@@ -25,15 +25,18 @@ async def do_ticket(event: Message):
         return await event.reply(phrase.ticket.not_int)
     if arg < 1:
         return await event.reply(phrase.ticket.bigger_than_zero)
-    balance = await db.get_money(event.sender_id)
-    if balance < arg:
+    if not await db.try_deduct_money(event.sender_id, arg):
+        balance = await db.get_money(event.sender_id)
         return await event.reply(
             phrase.money.not_enough.format(
                 formatter.value_to_str(balance, phrase.currency),
             ),
         )
-    await db.add_money(event.sender_id, -arg)
-    ticket_id = await tickets.add(event.sender_id, arg)
+    try:
+        ticket_id = await tickets.add(event.sender_id, arg)
+    except Exception:
+        await db.add_money(event.sender_id, arg)
+        raise
     return await event.reply(
         phrase.ticket.added.format(
             value=arg,
@@ -57,7 +60,7 @@ async def get_ticket(event: Message):
     if arg == "":
         return await event.reply(phrase.ticket.no_value)
 
-    wait = floodwait.WaitTicket.request()
+    wait = floodwait.WaitTicket.request(event.sender_id)
     if wait is False:
         return await event.reply(phrase.ticket.floodwait)
     if wait:

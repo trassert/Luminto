@@ -1,19 +1,20 @@
 import asyncio
-import os
 import sys
+from pathlib import Path
 
-sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.append(str(Path(__file__).resolve().parent.parent))
 
-from modules import mcrcon
+from modules import config, mcrcon
 
 players = []
 
 
 async def main():
+    vanilla = config.tokens.modes.vanilla
     async with mcrcon.MinecraftClient(
-        host="127.0.0.1",
-        port="25575",
-        password="1234",
+        host=vanilla.host,
+        port=vanilla.port,
+        password=vanilla.password,
     ):
         for _player in players:
             pass

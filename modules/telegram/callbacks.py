@@ -26,6 +26,8 @@ from .games import CrocodileGame, crocodile_handler, crocodile_hint
 
 logger.info(f"Загружен модуль {__name__}!")
 
+_mine_lock = asyncio.Lock()
+
 
 async def _check_and_deduct_balance(
     user_id: int,
@@ -60,7 +62,11 @@ async def _handle_suggestion(
 ):
     """Унифицированная обработка предложений (слова/города)."""
     data = event.data.decode("utf-8").split(".")
-    user_name = await func.get_name(data[3])
+    try:
+        author_id = int(data[3])
+    except IndexError, ValueError:
+        return await event.answer(phrase.error, alert=True)
+    user_name = await func.get_name(author_id)
     sender_id = event.sender_id
 
     match data[1]:
@@ -74,7 +80,7 @@ async def _handle_suggestion(
 
             await files.append_text_async(accept_file, f"\n{word}")
 
-            await db.add_money(sender_id, config.cfg.WordRequest)
+            await db.add_money(author_id, config.cfg.WordRequest)
             await client.send_message(
                 config.chats.chat,
                 success_phrase.format(
@@ -219,6 +225,9 @@ async def state_callback(event: events.CallbackQuery.Event):
                 return await event.answer(phrase.not_for_you, alert=True)
 
             state_name = data[3].capitalize()
+            if await states_helper.exists(state_name):
+                return await event.answer(phrase.state.already_here, alert=True)
+
             balance_check = await _check_and_deduct_balance(
                 sender_id,
                 config.cfg.PriceForNewState,
@@ -226,10 +235,9 @@ async def state_callback(event: events.CallbackQuery.Event):
             if balance_check is not True:
                 return await event.answer(balance_check, alert=True)
 
-            if await states_helper.exists(state_name):
+            if not await states_helper.add(state_name, sender_id):
+                await db.add_money(sender_id, config.cfg.PriceForNewState)
                 return await event.answer(phrase.state.already_here, alert=True)
-
-            await states_helper.add(state_name, sender_id)
             await event.reply(
                 phrase.state.make_by_callback.format(
                     author=await func.get_name(sender_id),
@@ -264,6 +272,9 @@ async def state_callback(event: events.CallbackQuery.Event):
             if not await (await states_helper.State(state_name)).rename(
                 new_name,
             ):
+                await db.add_money(
+                    sender_id, config.cfg.PriceForChangeStateNick
+                )
                 return await event.answer(phrase.state.already_here, alert=True)
 
             await event.reply(
@@ -327,7 +338,7 @@ async def state_callback(event: events.CallbackQuery.Event):
 @func.new_callback("casino")
 async def casino_callback(event: events.CallbackQuery.Event):
     data = event.data.decode("utf-8").split(".")
-    request = floodwait.WaitCasino.request()
+    request = floodwait.WaitCasino.request(event.sender_id)
     if request is False:
         return await event.answer(phrase.casino.full_floodwait.format(request))
     await event.answer(choice(phrase.casino.wait_list), alert=False)
@@ -413,10 +424,17 @@ async def shop_callback(event: events.CallbackQuery.Event):
     if not formatter.is_valid_mc_nick(nick):
         return await event.answer(phrase.nick.invalid, alert=True)
 
-    shop_data = await shop.get()
+    try:
+        shop_data = await shop.get()
+    except FileNotFoundError:
+        return await event.answer(phrase.shop.shop_theme_error, alert=True)
     del shop_data["theme"]
     items = list(shop_data.keys())
-    item = shop_data[items[int(data[1])]]
+    try:
+        item_name = items[int(data[1])]
+        item = shop_data[item_name]
+    except IndexError, ValueError:
+        return await event.answer(phrase.error, alert=True)
 
     balance_check = await _check_and_deduct_balance(sender_id, item["price"])
     if balance_check is not True:
@@ -424,14 +442,16 @@ async def shop_callback(event: events.CallbackQuery.Event):
 
     try:
         async with mcrcon.Vanilla as rcon:
-            await log.buy(nick, item["name"], item["value"])
             command = f"invgive {nick} {item['name']} {item['value']}"
             await rcon.send(command)
-    except TimeoutError:
+        await log.buy(nick, item["name"], item["value"])
+    except Exception as e:
+        logger.error(f"Ошибка выдачи товара {sender_id}: {e}")
+        await db.add_money(sender_id, item["price"])
         return await event.answer(phrase.shop.timeout, alert=True)
 
     return await event.answer(
-        phrase.shop.buy.format(items[int(data[1])]),
+        phrase.shop.buy.format(item_name),
         alert=True,
     )
 
@@ -451,11 +471,14 @@ async def crocodile_callback(event: events.CallbackQuery.Event):
 
             client.add_event_handler(
                 crocodile_hint,
-                events.NewMessage(pattern=r"(?i)^/подсказка"),
+                events.NewMessage(
+                    pattern=r"(?i)^/подсказка",
+                    func=func.checks,
+                ),
             )
             client.add_event_handler(
                 crocodile_handler,
-                events.NewMessage(chats=event.chat_id),
+                events.NewMessage(chats=event.chat_id, func=func.checks),
             )
             return await event.reply(phrase.crocodile.up)
 
@@ -474,12 +497,13 @@ async def crocodile_callback(event: events.CallbackQuery.Event):
                 )
 
             bets_json = CrocodileGame.get_bets()
-            bets = 0
+            paid = 0
             if bets_json:
                 bets = max(round(sum(bets_json.values()) / 2), 1)
                 balance_check = await _check_and_deduct_balance(sender_id, bets)
                 if balance_check is not True:
                     return await event.answer(balance_check, alert=True)
+                paid = bets
 
             game = CrocodileGame.get_current()
             word = game.get("word") if isinstance(game, dict) else None
@@ -489,11 +513,11 @@ async def crocodile_callback(event: events.CallbackQuery.Event):
             client.remove_event_handler(crocodile_hint)
             client.remove_event_handler(crocodile_handler)
 
-            if bets_json:
+            if paid:
                 return await event.reply(
                     phrase.crocodile.down_payed.format(
                         user=user,
-                        money=formatter.value_to_str(bets, phrase.currency),
+                        money=formatter.value_to_str(paid, phrase.currency),
                         word=word,
                     ),
                 )
@@ -508,6 +532,11 @@ async def mine_callback(event: events.CallbackQuery.Event):
     if not _ensure_owner(sender_id, data[2]):
         return await event.answer(choice(phrase.mine.not_for_you))
 
+    async with _mine_lock:
+        return await _mine_callback_impl(event, data, sender_id)
+
+
+async def _mine_callback_impl(event, data, sender_id):
     session = mining.sessions.get(sender_id)
     if not session:
         try:
@@ -517,9 +546,7 @@ async def mine_callback(event: events.CallbackQuery.Event):
 
     match data[1]:
         case "no":
-            try:
-                del mining.sessions[sender_id]
-            except Exception:
+            if mining.close_session(sender_id) is None:
                 logger.info(
                     "Триггернуто удаление сессии, но её и так нет. Пропускаю..",
                 )
@@ -542,12 +569,13 @@ async def mine_callback(event: events.CallbackQuery.Event):
                 balance = await db.get_money(sender_id)
                 penalty = min(session["gems"], balance)
                 post = ""
-                if penalty > 0:
-                    await db.add_money(sender_id, -penalty)
+                if penalty > 0 and await db.try_deduct_money(
+                    sender_id, penalty
+                ):
                     post = phrase.mine.post_die.format(
                         formatter.value_to_str(penalty, phrase.currency),
                     )
-                del mining.sessions[sender_id]
+                mining.close_session(sender_id)
                 return await event.edit(
                     f"{
                         choice(phrase.mine.die).format(

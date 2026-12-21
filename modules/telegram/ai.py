@@ -19,7 +19,7 @@ logger.info(f"Загружен модуль {__name__}!")
 async def ai_handler(event: Message):
     if event.chat_id != config.chats.chat:
         return await event.reply(phrase.ai.not_in_chat)
-    fw_request = floodwait.WaitAI.request()
+    fw_request = floodwait.WaitAI.request(event.sender_id)
     if fw_request is False:
         return await event.reply(phrase.wait.ai)
     req = event.pattern_match.group(1).strip()
@@ -42,7 +42,10 @@ async def ai_handler(event: Message):
         full_name = f"{user.first_name or ''} {user.last_name or ''}".strip()
     except Exception:
         full_name = "Неопознанный персонаж"
-    max_len, edit_step = config.cfg.Ai.TgMaxMessageLen, 1000
+    max_len, edit_step = (
+        config.cfg.Ai.TgMaxMessageLen,
+        config.cfg.Ai.TgEditStep,
+    )
     full_text = ""
     last_edit_len = 0
     try:

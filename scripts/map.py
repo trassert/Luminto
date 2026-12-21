@@ -1,9 +1,9 @@
 import asyncio
 import json
-import os
 import random
 import socket
 import sys
+from pathlib import Path
 
 import aiohttp
 import asyncmy
@@ -20,7 +20,7 @@ logger.add(
     level="INFO",
     colorize=True,
 )
-sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 from modules.config import tokens  # noqa: E402
 

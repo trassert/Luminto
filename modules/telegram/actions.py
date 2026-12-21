@@ -36,7 +36,7 @@ async def chat_action(event: events.ChatAction.Event):
     if event.user_left:
         nick = await nicks.get_byid(event.user_id)
         if nick is None:
-            messages = "0"
+            messages = 0
             time_played = "0 секунд"
         else:
             try:
@@ -51,7 +51,7 @@ async def chat_action(event: events.ChatAction.Event):
             except Exception as e:
                 logger.error(f"Ошибка при получении данных для {nick}: {e}")
                 time_played = "0 секунд"
-                messages = "0"
+                messages = 0
         return await client.send_message(
             config.chats.chat,
             phrase.chataction.leave.format(
@@ -62,7 +62,7 @@ async def chat_action(event: events.ChatAction.Event):
         )
 
     if (event.user_joined or event.user_added) and (
-        formatter.check_zalgo(user_name) > 50
+        formatter.check_zalgo(user_name) > config.cfg.ZalgoPercent
     ):
         with contextlib.suppress(Exception):
             await client.edit_permissions(

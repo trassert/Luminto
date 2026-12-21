@@ -53,7 +53,9 @@ async def _trade_flow(
 
     arg = event.pattern_match.group(1).strip().lower()
 
-    async with client.conversation(event.sender_id, timeout=300) as conv:
+    async with client.conversation(
+        event.sender_id, timeout=config.cfg.DialogueTimeout
+    ) as conv:
         count = await _ask_int(
             conv,
             event,

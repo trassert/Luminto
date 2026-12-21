@@ -38,16 +38,10 @@ def _weighted_choice(
         logger.error("Нет валидных весов для строк.")
         return None
     probabilities = [valid_weights.get(s, 0) for s in strings]
-    total_weight = sum(probabilities)
-    if total_weight == 0:
+    if sum(probabilities) == 0:
         logger.error("Сумма весов равна нулю.")
         return None
-    normalized_probabilities = [p / total_weight for p in probabilities]
-    try:
-        return choices(strings, weights=normalized_probabilities, k=1)[0]
-    except Exception:
-        logger.exception("Ошибка при выборе строки.")
-        return None
+    return choices(strings, weights=probabilities, k=1)[0]
 
 
 def _select_new_theme(
@@ -58,16 +52,8 @@ def _select_new_theme(
     """Выбирает новую тему с учетом весов."""
     if not theme_names:
         return None
-    if last_theme not in theme_names:
-        return theme_names[0]
-    available = [t for t in theme_names if t != last_theme]
-    if not available:
-        return last_theme
-    for _ in range(10):
-        candidate = _weighted_choice(theme_names, weights)
-        if candidate and candidate != last_theme:
-            return candidate
-    return choice(available)
+    available = [t for t in theme_names if t != last_theme] or theme_names
+    return _weighted_choice(available, weights) or choice(available)
 
 
 def _validate_price(price: Any) -> int | None:
@@ -100,7 +86,7 @@ async def update(requested_theme: str | None = None) -> str | None:
         last_theme = None
     all_themes = config.shop._data
     if not isinstance(all_themes, dict) or not all_themes:
-        logger.exception("Файл shop.yml пуст или не содержит тем.")
+        logger.error("Файл shop.yml пуст или не содержит тем.")
         return None
     theme_names = list(all_themes.keys())
 
@@ -112,7 +98,7 @@ async def update(requested_theme: str | None = None) -> str | None:
             return None
     else:
         if last_theme in theme_names and len(theme_names) == 1:
-            logger.exception("Нет доступных альтернативных тем в shop_all.json")
+            logger.error("Нет доступных альтернативных тем в shop.json")
             return None
         weights = config.cfg.ShopThemeWeights
         new_theme = _select_new_theme(theme_names, last_theme, weights)
@@ -121,11 +107,11 @@ async def update(requested_theme: str | None = None) -> str | None:
         return None
     theme_items = all_themes.get(new_theme, {})
     if not isinstance(theme_items, dict):
-        logger.exception(f"Тема '{new_theme}' не содержит предметов")
+        logger.error(f"Тема '{new_theme}' не содержит предметов")
         return None
     item_names = list(theme_items.keys())
     if len(item_names) < 5:
-        logger.exception(
+        logger.error(
             f"В теме '{new_theme}' недостаточно предметов (минимум 5, найдено {len(item_names)})",
         )
         return None

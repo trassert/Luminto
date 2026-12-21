@@ -20,23 +20,25 @@ last_send_msg = 0.0
 send_lock = asyncio.Lock()
 
 
+def _is_local_ip(value: str | None) -> bool:
+    try:
+        ip = ipaddress.ip_address(value or "")
+    except ValueError, TypeError:
+        return False
+    return ip.is_loopback or ip.is_private
+
+
 def is_local_request(request: aiohttp.web.Request) -> bool:
     "Check if the request is from a local or private IP address, true or false"
-    real_ip = request.headers.get("X-Real-IP")
-    if not real_ip:
-        xff = request.headers.get("X-Forwarded-For")
-        if xff:
-            real_ip = xff.split(",")[0].strip()
-
-    if not real_ip:
-        real_ip = request.remote
-
-    try:
-        ip = ipaddress.ip_address(real_ip)
-    except ValueError:
+    if not _is_local_ip(request.remote):
         return False
-    else:
-        return ip.is_loopback or ip.is_private
+    real_ip = (request.headers.get("X-Real-IP") or "").strip()
+    if not real_ip:
+        xff = request.headers.get("X-Forwarded-For") or ""
+        real_ip = xff.split(",")[0].strip() if xff else ""
+    if real_ip:
+        return _is_local_ip(real_ip)
+    return True
 
 
 async def status(request: aiohttp.web.Request):
@@ -84,16 +86,18 @@ async def github(request: aiohttp.web.Request) -> aiohttp.web.Response:
 
         if event == "star" and action != "deleted":
             sender = data["sender"]
-            try:
-                starred = await files.load_json_async(pathes.ghstars)
-            except Exception:
-                starred = {}
-            logins = starred.setdefault(repo["full_name"], [])
-            if sender["login"] in logins:
-                logger.info(f"Повторная звезда от {sender['login']}")
+            login = sender["login"]
+
+            def _add_star(starred: dict) -> bool:
+                logins = starred.setdefault(repo["full_name"], [])
+                if login in logins:
+                    return False
+                logins.append(login)
+                return True
+
+            if not await files.update_json_async(pathes.ghstars, _add_star):
+                logger.info(f"Повторная звезда от {login}")
                 return aiohttp.web.Response(text="ok")
-            logins.append(sender["login"])
-            await files.save_json_async(pathes.ghstars, starred)
             logger.info(f"Звезда! Репо {repo_name}")
             await send(
                 phrase.github.star.format(
@@ -243,19 +247,23 @@ async def github(request: aiohttp.web.Request) -> aiohttp.web.Response:
 
 async def hotmc(request: aiohttp.web.Request):
     load = await request.post()
-    nick = load["nick"]
-    sign = load["sign"]
-    time = load["time"]
-    logger.success(f"{nick} проголосовал в {time} с хешем {sign}")
-    hash = sha1(f"{nick}{time}{config.tokens.hotmc}".encode()).hexdigest()
-    if sign != hash:
-        logger.warning("Хеш не совпал!")
-        logger.warning(f"- Должен быть: {sign}")
-        logger.warning(f"- Имеется: {hash}")
+    nick = load.get("nick")
+    sign = load.get("sign")
+    vote_time = load.get("time")
+    if not all(isinstance(v, str) for v in (nick, sign, vote_time)):
+        return aiohttp.web.Response(text="Bad request", status=400)
+    expected = sha1(
+        f"{nick}{vote_time}{config.tokens.hotmc}".encode()
+    ).hexdigest()
+    if not hmac.compare_digest(sign, expected):
+        logger.warning(f"Хеш не совпал! Ожидался {expected}, получен {sign}")
         return aiohttp.web.Response(
             text="Unauthorized",
             status=401,
         )
+    if not await db.is_vote_new("hotmc", nick, vote_time):
+        return aiohttp.web.Response(text="ok")
+    logger.success(f"{nick} проголосовал в {vote_time}")
     tg_id = await nicks.get_byname(nick)
     if tg_id is not None:
         await db.add_money(tg_id, config.cfg.VoteGift)
@@ -275,21 +283,23 @@ async def hotmc(request: aiohttp.web.Request):
 
 async def mcservers(request: aiohttp.web.Request):
     load = await request.post()
-    username = load["username"]
-    sign = load["sign"]
-    time = load["time"]
-    logger.success(f"{username} проголосовал в {time} с хешем {sign}")
-    hash = md5(
-        f"{username}|{time}|{config.tokens.mcservers}".encode(),
+    username = load.get("username")
+    sign = load.get("sign")
+    vote_time = load.get("time")
+    if not all(isinstance(v, str) for v in (username, sign, vote_time)):
+        return aiohttp.web.Response(text="Bad request", status=400)
+    expected = md5(
+        f"{username}|{vote_time}|{config.tokens.mcservers}".encode(),
     ).hexdigest()
-    if sign != hash:
-        logger.warning("Хеш не совпал!")
-        logger.warning(f"- Должен быть: {sign}")
-        logger.warning(f"- Имеется: {hash}")
+    if not hmac.compare_digest(sign, expected):
+        logger.warning(f"Хеш не совпал! Ожидался {expected}, получен {sign}")
         return aiohttp.web.Response(
             text="Переданные данные не прошли проверку.",
             status=401,
         )
+    if not await db.is_vote_new("mcservers", username, vote_time):
+        return aiohttp.web.Response(text="ok")
+    logger.success(f"{username} проголосовал в {vote_time}")
     tg_id = await nicks.get_byname(username)
     if tg_id is not None:
         await db.add_money(tg_id, config.cfg.VoteGift)
@@ -311,11 +321,13 @@ async def minecraft(request: aiohttp.web.Request):
     if not is_local_request(request):
         return aiohttp.web.Response(text="Forbidden", status=403)
     data = await request.post()
-    if data.get("password") != config.tokens.chattohttp:
+    if not hmac.compare_digest(
+        str(data.get("password") or ""), config.tokens.chattohttp
+    ):
         logger.info("Неверный пароль (C2HTTP)")
         return aiohttp.web.Response(text="Unauthorized", status=401)
     nick = data.get("nick")
-    if not formatter.is_valid_mc_nick(nick):
+    if not isinstance(nick, str) or not formatter.is_valid_mc_nick(nick):
         return aiohttp.web.Response(text="Nick is not valid", status=406)
     await db.Statistic().add(nick)
     logger.debug(f"+ соо. от {nick}")
@@ -328,7 +340,9 @@ async def own_actions(request: aiohttp.web.Request):
     data = await request.json()
     action = data.get("action")
     if action == "vip":
-        if data.get("password") != config.tokens.vipaction:
+        if not hmac.compare_digest(
+            str(data.get("password") or ""), config.tokens.vipaction
+        ):
             logger.info("Неверный пароль (vip-action)")
             return aiohttp.web.Response(text="Unauthorized", status=401)
         tgid = await nicks.get_byname(data.get("player"))
@@ -356,15 +370,20 @@ async def own_actions(request: aiohttp.web.Request):
 async def bank(request: aiohttp.web.Request):
     if not is_local_request(request):
         return aiohttp.web.Response(text="Forbidden", status=403)
-    if request.query.get("key") != config.tokens.bankplugin:
+    if not hmac.compare_digest(
+        str(request.query.get("key") or ""), config.tokens.bankplugin
+    ):
         logger.warning("Неверный пароль (BankPlugin)")
         return aiohttp.web.Response(text="Unauthorized", status=401)
     playerid = await nicks.get_byname(request.query.get("player"))
     if playerid is None:
         logger.warning("Неверный игрок (BankPlugin)")
         return aiohttp.web.Response(text="Uncorrect player", status=401)
-    amount = int(request.query.get("amount"))
-    if not (0 < amount < 67):
+    try:
+        amount = int(request.query.get("amount") or "")
+    except ValueError:
+        return aiohttp.web.Response(text="Uncorrect amount", status=401)
+    if not (0 < amount < config.cfg.BankMaxAmount):
         logger.warning("Неверное количество (BankPlugin)")
         return aiohttp.web.Response(text="Uncorrect amount", status=401)
     await client.send_message(
@@ -394,12 +413,13 @@ async def server():
     )
     runner = aiohttp.web.AppRunner(app, access_log_class=log.AccessLogger)
     await runner.setup()
-    ipv4 = aiohttp.web.TCPSite(runner, "127.0.0.1", 5000)
-    ipv6 = aiohttp.web.TCPSite(runner, "::1", 5000)
+    port = config.cfg.WebhookPort
+    ipv4 = aiohttp.web.TCPSite(runner, config.cfg.WebhookHost, port)
+    ipv6 = aiohttp.web.TCPSite(runner, "::1", port)
     try:
         await ipv4.start()
         await ipv6.start()
-        logger.info("Веб-сервер запущен на порту 5000")
+        logger.info(f"Веб-сервер запущен на порту {port}")
     except KeyboardInterrupt, asyncio.CancelledError:
         logger.info("Остановка веб-сервера...")
         await ipv4.stop()

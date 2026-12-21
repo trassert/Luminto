@@ -8,7 +8,7 @@ import aiofiles
 import anyio
 import orjson
 
-_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+from . import pathes
 
 
 def orjson_options(sort_keys: bool = False, indent: bool = False) -> int:
@@ -25,9 +25,8 @@ def ensure_parent(filepath: Path) -> None:
 
 
 def _safe_path(filepath: Path) -> Path:
-    # codeql[py/path-injection]
-    resolved = (_PROJECT_ROOT / filepath).resolve()
-    if not str(resolved).startswith(str(_PROJECT_ROOT)):
+    resolved = Path(filepath).resolve()
+    if not resolved.is_relative_to(pathes.root):
         msg = f"Недопустимый путь: {filepath!r}"
         raise ValueError(msg)
     return resolved
@@ -42,8 +41,10 @@ def save_json_sync(
     filepath = _safe_path(filepath)
     ensure_parent(filepath)
     options = orjson_options(sort_keys=sort_keys, indent=indent)
-    with filepath.open("wb") as f:
+    tmp = filepath.with_name(f"{filepath.name}.tmp")
+    with tmp.open("wb") as f:
         f.write(orjson.dumps(data, option=options))
+    tmp.replace(filepath)
 
 
 def load_json_sync(filepath: Path) -> dict:
@@ -88,8 +89,10 @@ async def save_json_async(
     lock = await get_lock(filepath)
     options = orjson_options(sort_keys=sort_keys, indent=indent)
     dump = orjson.dumps(data, option=options)
-    async with lock, aiofiles.open(filepath, "wb") as f:
-        return await f.write(dump)
+    tmp = filepath.with_name(f"{filepath.name}.tmp")
+    async with lock, aiofiles.open(tmp, "wb") as f:
+        await f.write(dump)
+    tmp.replace(filepath)
 
 
 async def load_text_async(filepath: Path) -> str:
@@ -103,8 +106,10 @@ async def save_text_async(filepath: Path, text: str):
     filepath = _safe_path(filepath)
     ensure_parent(filepath)
     lock = await get_lock(filepath)
-    async with lock, aiofiles.open(filepath, "w", encoding="utf-8") as f:
-        return await f.write(text)
+    tmp = filepath.with_name(f"{filepath.name}.tmp")
+    async with lock, aiofiles.open(tmp, "w", encoding="utf-8") as f:
+        await f.write(text)
+    tmp.replace(filepath)
 
 
 async def remove_file_async(filepath: Path):
@@ -134,8 +139,10 @@ async def update_json_async(
         result = updater(data)
         ensure_parent(filepath)
         dump = orjson.dumps(data, option=options)
-        async with aiofiles.open(filepath, "wb") as f:
+        tmp = filepath.with_name(f"{filepath.name}.tmp")
+        async with aiofiles.open(tmp, "wb") as f:
             await f.write(dump)
+        tmp.replace(filepath)
         return result
 
 

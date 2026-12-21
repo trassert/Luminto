@@ -1,3 +1,4 @@
+import asyncio
 from typing import TYPE_CHECKING
 
 from loguru import logger
@@ -48,7 +49,7 @@ async def active_check(event: Message):
     )
 
     if days == 0 or days >= 7:
-        chart.create_plot(await stat.get_raw())
+        await asyncio.to_thread(chart.create_plot, await stat.get_raw())
         return await client.send_file(
             event.chat_id,
             pathes.chart,
@@ -114,7 +115,7 @@ async def server_top_list(event: Message):
                 for i in range(1, n + 1)
             ]
         return await event.reply("\n".join(text))
-    except TimeoutError, ConnectionRefusedError:
+    except TimeoutError, mcrcon.ClientError:
         return await event.reply(phrase.server.stopped, silent=True)
 
 
@@ -130,7 +131,7 @@ async def server_top_list(event: Message):
 )
 async def server_top_mine(event: Message):
     top = [
-        f"{i}. {await func.get_name(pid)} - {formatter.value_to_str(amt, 'аметист')}"
+        f"{i}. {await func.get_name(pid)} - {formatter.value_to_str(amt, phrase.currency)}"
         for i, (pid, amt) in enumerate(await db.get_mine_top(), 1)
         if i <= config.cfg.MaxStatPlayers
     ]

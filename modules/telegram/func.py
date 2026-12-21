@@ -213,9 +213,6 @@ def new_callback(pattern: str, checks=checks, min_role: int = 0):
     return decorator
 
 
-dice_mapping = {"0": "Бар", "1": "Ягода", "2": "Лимон", "3": "7"}
-
-
 def get_dice(value: int) -> list[str]:
     """Возвращает список из 3 элементов,
     каждый из которых является строкой,

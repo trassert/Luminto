@@ -61,7 +61,8 @@ async def my_ref(event: Message):
     else:
         players = []
         for player in ref:
-            players.append(await func.get_name(player, minecraft=True))  # noqa: PERF401
+            name = await func.get_name(player, minecraft=True) or str(player)
+            players.append(name)
         uses = f"{len(ref)}: {', '.join(players)}"
     return await event.reply(
         phrase.ref.my.format(ref_id=event.sender_id, uses=uses),

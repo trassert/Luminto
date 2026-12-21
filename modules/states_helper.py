@@ -8,15 +8,23 @@ from . import config, db, files, nicks, pathes
 
 logger.info(f"Загружен модуль {__name__}")
 def_dir = anyio.Path(pathes.states)
-old_dir = anyio.Path(pathes.old_states)
+
+
+_states_cache: dict[str, dict] | None = None
 
 
 def _json(name: str):
     return pathes.states / f"{name}.json"
 
 
+def _invalidate_cache() -> None:
+    global _states_cache
+    _states_cache = None
+
+
 async def _dump(path, data):
     await files.save_json_async(path, data, indent=True, sort_keys=True)
+    _invalidate_cache()
 
 
 class State:
@@ -47,7 +55,7 @@ class State:
 
     @property
     def is_recognized(self) -> bool:
-        if self.type >= 1 or self.money >= 500:
+        if self.type >= 1 or self.money >= config.cfg.States.RecognitionMoney:
             return True
         total = count()
         return total > 1 and len(self.recognition_votes) / (total - 1) > 0.5
@@ -73,17 +81,10 @@ class State:
         tax = int(self.tax or 0)
         if tax <= 0:
             return {"kicked": [], "payed": [], "collected": 0}
-        payed, nonpayed, collected = [], [], 0
         deputy = self.deputy
-        for pid in list(self.players):
-            if pid == deputy:
-                continue
-            if int(await db.get_money(pid) or 0) < tax:
-                nonpayed.append(pid)
-            else:
-                await db.add_money(pid, -tax)
-                payed.append(pid)
-                collected += tax
+        payers = [pid for pid in self.players if pid != deputy]
+        payed, nonpayed = await db.try_deduct_many(payers, tax)
+        collected = len(payed) * tax
         if collected:
             self._data["money"] = int(self.money or 0) + collected
         self._data["tax_last_date"] = datetime.now().strftime("%Y.%m.%d")
@@ -106,9 +107,13 @@ class State:
             await db.add_money(self.author, money)
         pic = anyio.Path(pathes.states_pic) / f"{self.name}.png"
         if await pic.is_file():
-            await pic.rename(old_dir / f"{self.name}.png")
+            await anyio.Path(pathes.old_states).mkdir(
+                parents=True, exist_ok=True
+            )
+            await pic.rename(anyio.Path(pathes.old_states) / f"{self.name}.png")
         await _dump(pathes.old_states / f"{self.name}.json", self._data)
         await files.remove_file_async(_json(self.name))
+        _invalidate_cache()
         logger.info(f"Государство удалено в архив: {self.name}")
         return True
 
@@ -136,6 +141,8 @@ async def add(state_name: str, author: int) -> bool:
             "tax_last_date": today,
             "banned": [],
             "deputy": None,
+            "recognition_votes": [],
+            "recognition_pending": s.RecognitionPending,
         },
     )
     logger.info(f"Государство создано: {state_name}")
@@ -151,11 +158,16 @@ def count() -> int:
 
 
 async def iter_states() -> AsyncIterator[tuple[str, dict]]:
-    async for file in def_dir.glob("*.json"):
-        try:
-            yield file.stem, await files.load_json_async(file)
-        except Exception as e:
-            logger.error(f"Не удалось загрузить гос-во {file.name}: {e}")
+    global _states_cache
+    if _states_cache is None:
+        _states_cache = {}
+        async for file in def_dir.glob("*.json"):
+            try:
+                _states_cache[file.stem] = await files.load_json_async(file)
+            except Exception as e:
+                logger.error(f"Не удалось загрузить гос-во {file.name}: {e}")
+    for item in _states_cache.items():
+        yield item
 
 
 async def get_all(sort_by: str = "players") -> dict[str, dict]:

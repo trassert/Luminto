@@ -15,14 +15,17 @@ class Note(TypedDict):
     text: str
 
 
-def _get_file_path(name: str) -> Path:
-    return pathes.notes / f"{name.lower()}.json"
+def _get_file_path(name: str) -> Path | None:
+    clean = name.strip().lower()
+    if not clean or "/" in clean or "\\" in clean or clean in {".", ".."}:
+        return None
+    return pathes.notes / f"{clean}.json"
 
 
 async def get(name: str) -> Note | None:
     """Получить заметку по имени."""
-    file_path = _get_file_path(name.lower())
-    if not file_path.exists():
+    file_path = _get_file_path(name)
+    if file_path is None or not file_path.exists():
         return None
 
     try:
@@ -35,7 +38,9 @@ async def get(name: str) -> Note | None:
 
 async def create(author_id: int, name: str, text: str) -> bool:
     """Создать новую заметку с указанным автором."""
-    file_path = _get_file_path(name.lower())
+    file_path = _get_file_path(name)
+    if file_path is None:
+        return False
     if file_path.exists():
         return False
 
@@ -46,7 +51,9 @@ async def create(author_id: int, name: str, text: str) -> bool:
 
 async def remove(name: str) -> bool:
     """Удалить заметку по имени."""
-    file_path = _get_file_path(name.lower())
+    file_path = _get_file_path(name)
+    if file_path is None:
+        return False
     return await files.remove_file_async(file_path)
 
 

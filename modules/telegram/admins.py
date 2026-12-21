@@ -39,8 +39,9 @@ async def add_balance(event: Message):
         )
     old = await db.get_money(user_id)
     await db.add_money(user_id, new)
+    actual = await db.get_money(user_id)
     await event.reply(
-        phrase.money.add_money.format(name=tag, old=old, new=old + new),
+        phrase.money.add_money.format(name=tag, old=old, new=actual),
     )
     return None
 
@@ -205,14 +206,13 @@ async def vanilla_mcrcon(event: Message):
                     await event.reply(f"```{resp[x : x + 4096]}```")
                 return None
             return await event.reply(f"```{resp}```")
-    except TimeoutError:
+    except TimeoutError, mcrcon.ClientError:
         return await event.reply(phrase.server.stopped)
 
 
 @func.new_command(
     [
         r"\+wl\s(.+)",
-        r"\-wl\s(.+)",
         r"\-wl\s(.+)",
         r"\-вт\s(.+)",
     ],
@@ -231,7 +231,7 @@ async def whitelist(event: Message):
             return await event.reply(
                 f"‼️ Команда скоро будет выведена!\n✍🏻 : {resp}",
             )
-    except TimeoutError:
+    except TimeoutError, mcrcon.ClientError:
         return await event.reply(phrase.server.stopped)
 
 
@@ -265,7 +265,7 @@ async def give_money(event: Message):
             return await event.reply(phrase.money.bot)
     except Exception:
         return await event.reply(
-            phrase.money.no_people + phrase.money.swap_balance_use,
+            phrase.money.no_people + phrase.money.give_money_use,
         )
 
     await db.add_money(user, count)
@@ -276,34 +276,29 @@ async def give_money(event: Message):
     )
 
 
+async def _save_photo(message: Message | None) -> None:
+    if not message or not message.photo:
+        return
+    pathes.pic.mkdir(parents=True, exist_ok=True)
+    filename = f"{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.png"
+    filepath = pathes.pic / filename
+    await message.download_media(file=filepath)
+    logger.info(f"Картинка сохранена: {filepath}")
+
+
 @func.new_command(r"\+pic(.*)", min_role=4)
 async def save_pic(event: Message):
-    if event.photo:
-        try:
-            filename = f"{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.png"
-            filepath = pathes.pic / filename
-            await event.download_media(file=filepath)
-            logger.info(f"Картинка сохранена: {filepath}")
-            return await event.reply(phrase.pic.save)
-        except Exception as e:
-            logger.error(f"Ошибка при сохранении картинки: {e}")
-            return await event.reply(phrase.pic.error)
-
-    reply_to_msg_id = func.get_reply_message_id(event)
-    if reply_to_msg_id:
-        try:
-            reply_message = await event.get_reply_message()
-            if reply_message.photo:
-                filename = f"{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.png"
-                filepath = pathes.pic / filename
-                await reply_message.download_media(file=filepath)
-                logger.info(f"Картинка сохранена из реплая: {filepath}")
-                return await event.reply(phrase.pic.save)
-        except Exception as e:
-            logger.error(f"Ошибка при сохранении картинки из реплая: {e}")
-            return await event.reply(phrase.pic.error)
-
-    return await event.reply(phrase.pic.no_pic)
+    message = event
+    if not event.photo and func.get_reply_message_id(event):
+        message = await event.get_reply_message()
+    if not message or not message.photo:
+        return await event.reply(phrase.pic.no_pic)
+    try:
+        await _save_photo(message)
+        return await event.reply(phrase.pic.save)
+    except Exception as e:
+        logger.error(f"Ошибка при сохранении картинки: {e}")
+        return await event.reply(phrase.pic.error)
 
 
 @func.new_command(r"/themeshop (.+)", min_role=4)

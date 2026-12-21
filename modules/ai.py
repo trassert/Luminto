@@ -1,5 +1,6 @@
 import json
 from collections.abc import AsyncGenerator
+from urllib.parse import urlparse
 
 import httpx
 from loguru import logger
@@ -34,6 +35,7 @@ class AI:
             if proxy_str
             else None,
         )
+        self.wiki_client = httpx.AsyncClient(timeout=self.wiki_timeout)
         self.history_file = pathes.ai
         self.system_prompt = phrase.ai.prompt
         self.history = None
@@ -99,9 +101,26 @@ class AI:
         ]
         await files.save_json_async(self.history_file, clean)
 
+    async def close(self):
+        await self.wiki_client.aclose()
+        await self.client.close()
+
+    def _is_wiki_url(self, url: str) -> bool:
+        try:
+            target = urlparse(url)
+            base = urlparse(self.wiki_base)
+        except ValueError:
+            return False
+        return (
+            target.scheme in {"http", "https"}
+            and target.netloc == base.netloc
+            and target.scheme == base.scheme
+        )
+
     async def _wiki_get(self, url: str) -> str:
-        async with httpx.AsyncClient(timeout=self.wiki_timeout) as c:
-            return (await c.get(url)).text
+        response = await self.wiki_client.get(url)
+        response.raise_for_status()
+        return response.text
 
     async def _call_tool(self, call) -> str:
         name = call.function.name
@@ -113,7 +132,7 @@ class AI:
                 url = str(args.get("url", ""))
             except json.JSONDecodeError:
                 return "Некорректные аргументы инструмента."
-            if not url.startswith(self.wiki_base):
+            if not self._is_wiki_url(url):
                 return "Можно читать только страницы этой вики."
             return await self._wiki_get(url)
         return f"Неизвестный инструмент: {name}"

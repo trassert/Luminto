@@ -1,12 +1,12 @@
 import asyncio
 import contextlib
-from random import choice, random
+from random import random
 from typing import TYPE_CHECKING
 
 from loguru import logger
 from telethon import Button, events
 
-from .. import config, crocostat, db, files, formatter, pathes, phrase
+from .. import config, crocostat, db, formatter, phrase
 from . import func
 from .client import client
 
@@ -21,6 +21,7 @@ CrocodileGame = db.CrocodileGame()
 
 _cities_lock = asyncio.Lock()
 _crocodile_lock = asyncio.Lock()
+_autodelete_tasks: set[asyncio.Task] = set()
 
 
 def _check_topic(event: Message) -> bool:
@@ -111,13 +112,18 @@ async def crocodile_bet(event: Message):
             )
         )
 
-    all_bets = CrocodileGame.get_bets()
-    if str(event.sender_id) in all_bets:
-        return await event.reply(phrase.crocodile.bet_already)
-
-    await db.add_money(event.sender_id, -bet)
-    all_bets[str(event.sender_id)] = bet
-    await CrocodileGame.set_bets(all_bets)
+    async with _crocodile_lock:
+        all_bets = CrocodileGame.get_bets()
+        if str(event.sender_id) in all_bets:
+            return await event.reply(phrase.crocodile.bet_already)
+        if not await db.try_deduct_money(event.sender_id, bet):
+            return await event.reply(
+                phrase.money.not_enough.format(
+                    formatter.value_to_str(sender_balance, phrase.currency)
+                )
+            )
+        all_bets[str(event.sender_id)] = bet
+        await CrocodileGame.set_bets(all_bets)
     return await event.reply(
         phrase.crocodile.bet.format(
             formatter.value_to_str(bet, phrase.currency)
@@ -215,9 +221,9 @@ async def crocodile_hint(event: Message):
                 )
 
     try:
-        mapping = await files.load_json_async(pathes.crocomap)
-        if word in mapping:
-            return await event.reply(choice(mapping[word]))
+        hint = await db.get_crocodile_hint(word)
+        if hint:
+            return await event.reply(hint)
     except Exception as e:
         logger.error(f"Ошибка чтения карты подсказок: {e}")
 
@@ -325,6 +331,7 @@ async def cities_timeout(current_player: int, last_city: str):
 async def cities_answer(event: Message):
     if (
         not _check_topic(event)
+        or not event.text
         or event.text.startswith("/")
         or not Cities.get_game_status()
         or event.sender_id not in Cities.get_players()
@@ -336,11 +343,16 @@ async def cities_answer(event: Message):
         await asyncio.sleep(config.cfg.CitiesAutodelete)
         await _safe_delete(msg)
 
+    def schedule_autodelete(text: str) -> None:
+        task = asyncio.create_task(autodelete(text))
+        _autodelete_tasks.add(task)
+        task.add_done_callback(_autodelete_tasks.discard)
+
     global CitiesTimerTask
     result_code = Cities.answer(event.sender_id, event.text.strip())
 
     if result_code == 0:
-        if CitiesTimerTask:
+        if CitiesTimerTask and not CitiesTimerTask.done():
             CitiesTimerTask.cancel()
         current_player = Cities.who_answer()
         last_city = Cities.get_last_city()
@@ -353,14 +365,14 @@ async def cities_answer(event: Message):
             cities_timeout(current_player, last_city)
         )
     elif result_code == 1:
-        await autodelete(phrase.cities.unknown_city)
+        schedule_autodelete(phrase.cities.unknown_city)
     elif result_code == 2:
-        await autodelete(phrase.cities.not_your_turn)
+        schedule_autodelete(phrase.cities.not_your_turn)
     elif result_code == 4:
         req = formatter.city_last_letter(Cities.get_last_city()).upper()
-        await autodelete(phrase.cities.wrong_letter.format(req))
+        schedule_autodelete(phrase.cities.wrong_letter.format(req))
     elif result_code == 5:
-        await autodelete(phrase.cities.already_inlist)
+        schedule_autodelete(phrase.cities.already_inlist)
 
 
 @client.on(events.CallbackQuery(pattern=r"^cities\."))
@@ -411,7 +423,7 @@ async def cities_callback(event: events.CallbackQuery.Event):
             Cities.start_game()
             curr = Cities.who_answer()
             global CitiesTimerTask
-            if CitiesTimerTask:
+            if CitiesTimerTask and not CitiesTimerTask.done():
                 CitiesTimerTask.cancel()
             CitiesTimerTask = asyncio.create_task(
                 cities_timeout(curr, Cities.get_last_city())
@@ -433,7 +445,7 @@ async def cities_callback(event: events.CallbackQuery.Event):
                 )
             for pid in list(Cities.get_players()):
                 await db.add_money(pid, config.cfg.PriceForCities)
-            if CitiesTimerTask:
+            if CitiesTimerTask and not CitiesTimerTask.done():
                 CitiesTimerTask.cancel()
             Cities.end_game()
             return await event.edit("❌ Игра отменена.")
@@ -470,7 +482,7 @@ async def cities_start(event: Message):
     )
 
     current_id = Cities.get_id()
-    await asyncio.sleep(300)
+    await asyncio.sleep(config.cfg.CitiesLobbyTimeout)
     if (
         not Cities.get_game_status()
         and Cities.get_id() == current_id
@@ -484,7 +496,8 @@ async def cities_start(event: Message):
 async def crocodile_onboot():
     if await CrocodileGame.is_running():
         client.add_event_handler(
-            crocodile_handler, events.NewMessage(chats=config.chats.chat)
+            crocodile_handler,
+            events.NewMessage(chats=config.chats.chat, func=func.checks),
         )
         client.add_event_handler(
             crocodile_hint,

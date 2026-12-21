@@ -84,7 +84,10 @@ class MinecraftClient:
                 msg = "Соединение разорвано (reader is None)"
                 raise ClientError(msg)
             try:
-                packet = await self._reader.read(length - len(data))
+                packet = await asyncio.wait_for(
+                    self._reader.read(length - len(data)),
+                    timeout=config.cfg.McrconTimeout,
+                )
             except Exception as e:
                 msg = f"Connection error: {e}"
                 raise ClientError(msg) from e

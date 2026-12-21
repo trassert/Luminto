@@ -1,4 +1,5 @@
 import re
+from functools import lru_cache
 
 from loguru import logger
 from telethon import types
@@ -15,6 +16,11 @@ zalgo_pattern = re.compile(
 )
 
 
+@lru_cache(maxsize=256)
+def _parse_noun(noun: str):
+    return _morph.parse(noun)[0]
+
+
 def value_to_str(number, noun) -> str:
     """Склоняет существительное в соответствии с числом.
 
@@ -25,12 +31,14 @@ def value_to_str(number, noun) -> str:
     Возвращает:
         Строка с числом и склоненным существительным.
     """
-    p = _morph.parse(noun)[0]
+    p = _parse_noun(noun)
+    value = abs(int(number))
+    tail = value % 100
 
-    if str(number)[0] == "1" and len(str(number)) == 2:
+    if 11 <= tail <= 14:
         word = p.inflect({"gent", "plur"}).word
     else:
-        match abs(number) % 10:
+        match value % 10:
             case 1:
                 word = p.inflect({"nomn", "sing"}).word
             case 2 | 3 | 4:
@@ -47,7 +55,7 @@ def rm_colors(text):
 
 
 def check_zalgo(text):
-    return (len(zalgo_pattern.findall(text)) / len(text)) * 100
+    return (len(zalgo_pattern.findall(text)) / len(text)) * 100 if text else 0
 
 
 def city_last_letter(city: str) -> str:

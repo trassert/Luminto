@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
-from .. import phrase, qr
+from .. import config, phrase, qr
 from . import func
 
 if TYPE_CHECKING:
@@ -33,7 +33,7 @@ async def qrgen(event: Message) -> Message:
     data = event.pattern_match.group(1).strip()
     if not data:
         return await event.reply(phrase.qr.no_data)
-    if len(data) > 1000:  # TODO: configurable max length
+    if len(data) > config.cfg.QrMaxLen:
         return await event.reply(phrase.qr.too_long)
     try:
         with qr.QR(data) as qrcode:

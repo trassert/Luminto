@@ -178,10 +178,7 @@ async def profile(event: Message) -> Message:
     nick = minecraft_nick or "Не привязан"
 
     if nick != "Не привязан":
-        m_day = await db.Statistic(1).get(nick)
-        m_week = await db.Statistic(7).get(nick)
-        m_month = await db.Statistic(30).get(nick)
-        m_all = await db.Statistic().get(nick, all_days=True)
+        m_day, m_week, m_month, m_all = await db.Statistic().get_summary(nick)
         try:
             async with mcrcon.Vanilla as rcon:
                 time_played = (
@@ -238,12 +235,14 @@ async def mine_start(event: Message) -> Message:
         return await event.reply(phrase.mine.already)
 
     initial = randint(1, config.cfg.Mining.InitialGems)
-    mining.sessions[user_id] = {
-        "gems": initial,
-        "death_chance": config.cfg.Mining.BaseDeathChance,
-        "step": 1,
-    }
-    asyncio.create_task(mining.cleanup_session(user_id))
+    mining.start_session(
+        user_id,
+        {
+            "gems": initial,
+            "death_chance": config.cfg.Mining.BaseDeathChance,
+            "step": 1,
+        },
+    )
 
     return await event.reply(
         phrase.mine.done.format(
@@ -266,11 +265,8 @@ async def check_nick(event: Message) -> Message:
         try:
             user_id = await func.get_id(arg)
         except Exception:
-            user_id = await func.get_author_by_msgid(
-                event.chat_id,
-                func.get_reply_message_id(event),
-            )
-    else:
+            user_id = None
+    if user_id is None:
         user_id = await func.get_author_by_msgid(
             event.chat_id,
             func.get_reply_message_id(event),
@@ -382,7 +378,7 @@ async def money_to_server(event: Message) -> Message:
 
     if amount < 1:
         return await event.reply(phrase.money.negative_count)
-    if amount > 64:
+    if amount > config.cfg.WithdrawDailyLimit:
         return await event.reply(
             phrase.bank.daily_limit.format(limit=config.cfg.WithdrawDailyLimit)
         )
@@ -550,7 +546,7 @@ async def sysinfo(event: Message) -> Message:
 @func.new_command([r"/randompic", r"/рандомпик$", r"/картинка$"])
 async def randompic(event: Message) -> Message:
     """Отправляет случайную картинку с учетом Flood-контроля."""
-    wait_time = floodwait.WaitPic.request()
+    wait_time = floodwait.WaitPic.request(event.sender_id)
     if wait_time is False:
         return await event.reply(phrase.pic.wait)
     await asyncio.sleep(wait_time)
@@ -761,9 +757,7 @@ async def online(event: Message) -> Message:
         )
     except Exception as e:
         logger.error(f"RCON Error during online list: {e}")
-        return await event.reply(
-            "❌ Не удалось получить список игроков (сервер недоступен).",
-        )
+        return await event.reply(phrase.online_error)
 
 
 @func.new_command([r"/newhint", r"/addhint"])
@@ -773,7 +767,9 @@ async def add_new_hint(event: Message) -> Message:
         return await event.reply(phrase.newhints.private)
 
     word = await db.get_crocodile_word()
-    async with client.conversation(event.sender_id, timeout=300) as conv:
+    async with client.conversation(
+        event.sender_id, timeout=config.cfg.DialogueTimeout
+    ) as conv:
         await conv.send_message(phrase.newhints.ask_hint.format(word=word))
         try:
             while True:
@@ -845,7 +841,11 @@ async def get_last_hint(event: Message) -> Message:
 async def miniparser(event: Message) -> Message:
     text = event.pattern_match.group(1)
     out_path = pathes.mini_pic / f"{event.sender_id}.png"
-    if minimessage.render(text, out_path=out_path) is False:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if (
+        await asyncio.to_thread(minimessage.render, text, out_path=out_path)
+        is False
+    ):
         return await event.reply(phrase.minimessage.too_long)
 
     try:

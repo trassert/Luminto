@@ -21,18 +21,21 @@ class FloodWaitBase:
         self.time = lasttime
         self.timer = timer
         self.exit_multiplier = exit_multiplier
+        self._times: dict[object, float] = {}
 
-    def request(self) -> int | bool:
+    def request(self, key=None) -> int | bool:
         now = time()
-        elapsed = now - self.time
-        if elapsed >= self.timer:
-            self.time = now
+        until = self.time if key is None else self._times.get(key, 0.0)
+        remaining = until - now
+        if remaining <= 0:
+            if key is None:
+                self.time = now + self.timer
+            else:
+                self._times[key] = now + self.timer
             return 0
-        wait_time = self.timer - elapsed
-        if wait_time > self.timer * self.exit_multiplier:
+        if remaining > self.timer * self.exit_multiplier:
             return False
-        self.time = now + wait_time
-        return round(wait_time)
+        return round(remaining)
 
 
 WaitCasino = FloodWaitBase(
