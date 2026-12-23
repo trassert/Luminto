@@ -4,7 +4,7 @@ from aiogram import Router, exceptions, types
 from loguru import logger
 from telethon import events
 
-from .. import config, db, formatter, join_requests, mcrcon, nicks, phrase
+from .. import config, db, formatter, mcrcon, nicks, phrase
 from . import func
 from .client import client, dp
 
@@ -85,13 +85,10 @@ async def handle_join_request(request: types.ChatJoinRequest):
     user_id = request.from_user.id
 
     if await nicks.get_byid(user_id) is not None:
-        await join_requests.remove(user_id)
         try:
             return await request.approve()
         except exceptions.TelegramBadRequest:
             return None
-
-    await join_requests.add(user_id)
 
     try:
         await request.bot.send_message(
