@@ -37,7 +37,6 @@ Type2Players: 10
 # Время ожидания в секундах
 MineWait: 14400
 JoinRequestTimeout: 86400
-JoinRequestSyncLimit: 1000
 
 # Ограничение описания
 DescriptionsMaxLen: 300

@@ -1,17 +1,16 @@
 import asyncio
 import shutil
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from time import time
 
 from aiogram import types
 from loguru import logger
-from telethon.tl.functions.messages import GetChatInviteImportersRequest
-from telethon.tl.types import InputUserEmpty
 
 from . import (
     config,
     db,
     formatter,
+    join_requests,
     nicks,
     pathes,
     phrase,
@@ -103,52 +102,32 @@ async def pay_state_taxes() -> None:
 async def reject_stale_join_requests() -> None:
     """Отклоняет зависшие заявки в чат и уведомляет игроков."""
     logger.info("Проверяем зависшие заявки в чат..")
-    try:
-        result = await client(
-            GetChatInviteImportersRequest(
-                peer=config.chats.chat,
-                offset_date=None,
-                offset_user=InputUserEmpty(),
-                limit=config.cfg.JoinRequestSyncLimit,
-                requested=True,
-            ),
-        )
-    except Exception as e:
-        logger.warning(f"Не удалось получить заявки в чат: {e}")
-        return
+    pending = await join_requests.get_all()
     now = time()
-    for importer in result.importers:
-        if importer.date is None:
-            continue
-        date = importer.date
-        created = (
-            date.replace(tzinfo=UTC) if date.tzinfo is None else date
-        ).timestamp()
+    for user_id, created in pending.items():
         if now - created < config.cfg.JoinRequestTimeout:
             continue
-        if await nicks.get_byid(importer.user_id) is not None:
+        uid = int(user_id)
+        await join_requests.remove(uid)
+        if await nicks.get_byid(uid) is not None:
             continue
         try:
             await aio.decline_chat_join_request(
                 chat_id=config.chats.chat,
-                user_id=importer.user_id,
+                user_id=uid,
             )
         except Exception as e:
-            logger.warning(
-                f"Не удалось отклонить заявку {importer.user_id}: {e}"
-            )
+            logger.warning(f"Не удалось отклонить заявку {uid}: {e}")
             continue
         try:
             await aio.send_message(
-                importer.user_id,
+                uid,
                 phrase.chataction.rejected,
                 parse_mode="HTML",
                 link_preview_options=types.LinkPreviewOptions(is_disabled=True),
             )
         except Exception as e:
-            logger.warning(
-                f"Не удалось уведомить {importer.user_id} об отклонении: {e}",
-            )
+            logger.warning(f"Не удалось уведомить {uid} об отклонении: {e}")
 
 
 async def remove_states() -> None:
