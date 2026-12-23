@@ -21,6 +21,7 @@ async def main():
     await task_gen.RemoveStatesTask.create(tasks.remove_states, "17:00")
     await task_gen.TaxTask.create(tasks.pay_state_taxes, "12:00")
     await task_gen.BackupDBTask.create(tasks.backup_db, "1:00")
+    await task_gen.JoinRequestsTask.create(tasks.reject_stale_join_requests, 1)
     await games.crocodile_onboot()
 
     logger.info("Бот запущен.")

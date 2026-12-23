@@ -1,20 +1,23 @@
 import asyncio
 import shutil
 from datetime import datetime, timedelta
+from time import time
 
+from aiogram import types
 from loguru import logger
 
 from . import (
     config,
     db,
     formatter,
+    join_requests,
     nicks,
     pathes,
     phrase,
     shop,
     states_helper,
 )
-from .telegram.client import client
+from .telegram.client import aio, client
 from .telegram.states import _check_and_update_tier
 
 logger.info(f"Загружен модуль {__name__}!")
@@ -94,6 +97,36 @@ async def pay_state_taxes() -> None:
             len(state.players),
             state.name.capitalize(),
         )
+
+
+async def reject_stale_join_requests() -> None:
+    """Отклоняет зависшие заявки в чат и уведомляет игроков."""
+    pending = await join_requests.get_all()
+    now = time()
+    for user_id, created in pending.items():
+        if now - created < config.cfg.JoinRequestTimeout:
+            continue
+        uid = int(user_id)
+        await join_requests.remove(uid)
+        if await nicks.get_byid(uid) is not None:
+            continue
+        try:
+            await aio.decline_chat_join_request(
+                chat_id=config.chats.chat,
+                user_id=uid,
+            )
+        except Exception as e:
+            logger.warning(f"Не удалось отклонить заявку {uid}: {e}")
+            continue
+        try:
+            await aio.send_message(
+                uid,
+                phrase.chataction.rejected,
+                parse_mode="HTML",
+                link_preview_options=types.LinkPreviewOptions(is_disabled=True),
+            )
+        except Exception as e:
+            logger.warning(f"Не удалось уведомить {uid} об отклонении: {e}")
 
 
 async def remove_states() -> None:

@@ -19,6 +19,7 @@ from .. import (
     files,
     floodwait,
     formatter,
+    join_requests,
     mcrcon,
     minimessage,
     mining,
@@ -519,6 +520,7 @@ async def _link_nick(event: Message, nick: str) -> Message:
     if ref_msg:
         await event.reply(ref_msg)
 
+    await join_requests.remove(event.sender_id)
     try:
         return await aio.approve_chat_join_request(
             chat_id=config.chats.chat,

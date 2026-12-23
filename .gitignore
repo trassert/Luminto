@@ -20,3 +20,5 @@ venv
 .vscode
 uv.lock
 .ruff_cache
+
+.gigatool
