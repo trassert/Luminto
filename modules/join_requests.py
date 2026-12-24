@@ -27,7 +27,4 @@ async def remove(user_id: int) -> None:
 
 async def get_all() -> dict[str, float]:
     """Возвращает все ожидающие заявки с их временем создания."""
-    try:
-        return await files.load_json_async(pathes.join_requests)
-    except FileNotFoundError:
-        return {}
+    return await files.load_json_or(pathes.join_requests, {})

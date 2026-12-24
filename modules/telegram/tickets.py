@@ -25,13 +25,9 @@ async def do_ticket(event: Message):
         return await event.reply(phrase.ticket.not_int)
     if arg < 1:
         return await event.reply(phrase.ticket.bigger_than_zero)
-    if not await db.try_deduct_money(event.sender_id, arg):
-        balance = await db.get_money(event.sender_id)
-        return await event.reply(
-            phrase.money.not_enough.format(
-                formatter.value_to_str(balance, phrase.currency),
-            ),
-        )
+    balance_check = await func.check_and_deduct_balance(event.sender_id, arg)
+    if balance_check is not True:
+        return await event.reply(balance_check)
     try:
         ticket_id = await tickets.add(event.sender_id, arg)
     except Exception:

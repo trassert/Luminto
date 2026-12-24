@@ -29,21 +29,6 @@ logger.info(f"Загружен модуль {__name__}!")
 _mine_lock = asyncio.Lock()
 
 
-async def _check_and_deduct_balance(
-    user_id: int,
-    price: int,
-    currency: str = phrase.currency,
-) -> bool | str:
-    """Атомарно проверяет баланс и списывает сумму при успехе.
-    Возвращает True или сообщение об ошибке."""
-    if await db.try_deduct_money(user_id, price):
-        return True
-    balance = await db.get_money(user_id)
-    return phrase.money.not_enough.format(
-        formatter.value_to_str(balance, currency),
-    )
-
-
 def _ensure_owner(sender_id: int, expected_id: int | str) -> bool:
     """Проверяет, является ли отправитель владельцем действия."""
     return sender_id == int(expected_id)
@@ -147,7 +132,7 @@ async def state_callback(event: events.CallbackQuery.Event):
                     alert=True,
                 )
 
-            balance_check = await _check_and_deduct_balance(
+            balance_check = await func.check_and_deduct_balance(
                 sender_id,
                 state.price,
             )
@@ -228,7 +213,7 @@ async def state_callback(event: events.CallbackQuery.Event):
             if await states_helper.exists(state_name):
                 return await event.answer(phrase.state.already_here, alert=True)
 
-            balance_check = await _check_and_deduct_balance(
+            balance_check = await func.check_and_deduct_balance(
                 sender_id,
                 config.cfg.PriceForNewState,
             )
@@ -262,7 +247,7 @@ async def state_callback(event: events.CallbackQuery.Event):
             if not state_name:
                 return await event.answer(phrase.state.not_a_author, alert=True)
 
-            balance_check = await _check_and_deduct_balance(
+            balance_check = await func.check_and_deduct_balance(
                 sender_id,
                 config.cfg.PriceForChangeStateNick,
             )
@@ -300,9 +285,7 @@ async def state_callback(event: events.CallbackQuery.Event):
             state = await states_helper.State(state_name)
             new_leader_id = int(data[3])
 
-            if await states_helper.if_player(
-                new_leader_id
-            ) or await states_helper.if_author(new_leader_id):
+            if await states_helper.if_member(new_leader_id):
                 return await event.answer(
                     phrase.state.new_already_player,
                     alert=True,
@@ -348,7 +331,7 @@ async def casino_callback(event: events.CallbackQuery.Event):
     if data[1] != "auto":
         return None
 
-    balance_check = await _check_and_deduct_balance(
+    balance_check = await func.check_and_deduct_balance(
         sender_id,
         config.cfg.PriceForCasino,
     )
@@ -436,7 +419,9 @@ async def shop_callback(event: events.CallbackQuery.Event):
     except IndexError, ValueError:
         return await event.answer(phrase.error, alert=True)
 
-    balance_check = await _check_and_deduct_balance(sender_id, item["price"])
+    balance_check = await func.check_and_deduct_balance(
+        sender_id, item["price"]
+    )
     if balance_check is not True:
         return await event.answer(balance_check, alert=True)
 
@@ -500,7 +485,9 @@ async def crocodile_callback(event: events.CallbackQuery.Event):
             paid = 0
             if bets_json:
                 bets = max(round(sum(bets_json.values()) / 2), 1)
-                balance_check = await _check_and_deduct_balance(sender_id, bets)
+                balance_check = await func.check_and_deduct_balance(
+                    sender_id, bets
+                )
                 if balance_check is not True:
                     return await event.answer(balance_check, alert=True)
                 paid = bets

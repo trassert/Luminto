@@ -225,10 +225,7 @@ async def msktime(event: Message) -> Message:
 async def mine_start(event: Message) -> Message:
     """Запускает сессию майнинга (шахты)."""
     user_id = event.sender_id
-    if not (
-        await states_helper.if_player(user_id)
-        or await states_helper.if_author(user_id)
-    ):
+    if not await states_helper.if_member(user_id):
         return await event.reply(phrase.mine.not_in_state)
     if not await db.ready_to_mine(user_id):
         return await event.reply(choice(phrase.mine.not_ready))
@@ -342,11 +339,7 @@ async def swap_money(event: Message) -> Message:
 
     if not await db.transfer_money(sender_id, recipient_id, amount):
         current_balance = await db.get_money(sender_id)
-        return await event.reply(
-            phrase.money.not_enough.format(
-                formatter.value_to_str(current_balance, phrase.currency),
-            ),
-        )
+        return await event.reply(func.not_enough(current_balance))
 
     return await event.reply(
         phrase.money.swap_money.format(
@@ -357,13 +350,13 @@ async def swap_money(event: Message) -> Message:
 
 @func.new_command(
     [
-        r"/вывести (.+)",
-        r"/вывод (.+)",
-        r"/вмайн (.+)",
-        r"/в майн (.+)",
-        r"/вмаин (.+)",
-        r"/в маин (.+)",
-        r"вывести (.+)",
+        r"/вывести(?: (.+))?$",
+        r"/вывод(?: (.+))?$",
+        r"/вмайн(?: (.+))?$",
+        r"/в майн(?: (.+))?$",
+        r"/вмаин(?: (.+))?$",
+        r"/в маин(?: (.+))?$",
+        r"вывести(?: (.+))?$",
     ],
 )
 async def money_to_server(event: Message) -> Message:
@@ -372,8 +365,12 @@ async def money_to_server(event: Message) -> Message:
     if nick is None:
         return await event.reply(phrase.nick.not_append)
 
+    raw_amount = event.pattern_match.group(1)
+    if not raw_amount:
+        return await event.reply(phrase.money.no_count)
+
     try:
-        amount = int(event.pattern_match.group(1).strip())
+        amount = int(raw_amount.strip())
     except ValueError:
         return await event.reply(phrase.money.nan_count)
 
@@ -394,14 +391,10 @@ async def money_to_server(event: Message) -> Message:
             ),
         )
 
-    if not await db.try_deduct_money(user_id, amount):
+    balance_check = await func.check_and_deduct_balance(user_id, amount)
+    if balance_check is not True:
         await db.rollback_withdraw_limit(user_id, amount)
-        balance = await db.get_money(user_id)
-        return await event.reply(
-            phrase.money.not_enough.format(
-                formatter.value_to_str(balance, phrase.currency)
-            ),
-        )
+        return await event.reply(balance_check)
 
     try:
         async with mcrcon.Vanilla as rcon:
@@ -422,21 +415,6 @@ async def money_to_server(event: Message) -> Message:
             formatter.value_to_str(amount, phrase.currency)
         ),
     )
-
-
-@func.new_command(
-    [
-        r"/вывести$",
-        r"/вывод$",
-        r"/вмайн$",
-        r"/в майн$",
-        r"/вмаин$",
-        r"/в маин$",
-        r"вывести$",
-    ],
-)
-async def money_to_server_empty(event: Message) -> Message:
-    return await event.reply(phrase.money.no_count)
 
 
 @func.new_command(
@@ -463,15 +441,18 @@ async def get_balance(event: Message) -> Message:
 
 @func.new_command(
     [
-        r"/linknick (.+)",
-        r"/привязать (.+)",
-        r"привязать (.+)",
-        r"/новый ник (.+)",
-        r"/линкник (.+)",
+        r"/linknick(?: (.+))?$",
+        r"/привязать(?: (.+))?$",
+        r"привязать(?: (.+))?$",
+        r"/новый ник(?: (.+))?$",
+        r"/линкник(?: (.+))?$",
     ],
 )
 async def link_nick(event: Message) -> Message:
-    return await _link_nick(event, event.pattern_match.group(1).strip())
+    raw = event.pattern_match.group(1)
+    if not raw:
+        return await event.reply(phrase.nick.not_select)
+    return await _link_nick(event, raw.strip())
 
 
 async def _link_nick(event: Message, nick: str) -> Message:
@@ -532,13 +513,6 @@ async def _link_nick(event: Message, nick: str) -> Message:
         )
 
 
-@func.new_command(
-    [r"/linknick$", r"/привязать$", r"привязать$", r"/новый ник$", r"/линкник$"]
-)
-async def link_nick_empty(event: Message) -> Message:
-    return await event.reply(phrase.nick.not_select)
-
-
 @func.new_command([r"/серв$", r"/сервер", r"/server"])
 async def sysinfo(event: Message) -> Message:
     """Выводит системную информацию о хосте бота."""
@@ -587,25 +561,26 @@ async def vote(event: Message) -> Message:
 
 @func.new_command(
     [
-        r"/нпоиск (.+)",
-        r"/пник (.+)",
-        r"/игрок (.+)",
-        r"/поискпонику (.+)",
-        r"игрок (.+)",
-        r"нпоиск (.+)",
-        r"пник (.+)",
+        r"/нпоиск(?: (.+))?$",
+        r"/пник(?: (.+))?$",
+        r"/игрок(?: (.+))?$",
+        r"/поискпонику(?: (.+))?$",
+        r"игрок(?: (.+))?$",
+        r"нпоиск(?: (.+))?$",
+        r"пник(?: (.+))?$",
     ],
 )
 async def check_info_by_nick(event: Message) -> Message:
     """Ищет Telegram-профиль и статус игрока по его Minecraft нику."""
-    nick = event.pattern_match.group(1).strip()
+    raw = event.pattern_match.group(1)
+    if not raw:
+        return await event.reply(phrase.nick.empty)
+    nick = raw.strip()
     user_id = await nicks.get_byname(nick)
     if user_id is None:
         return await event.reply(phrase.nick.not_find)
 
-    state = await states_helper.if_player(
-        user_id
-    ) or await states_helper.if_author(user_id)
+    state = await states_helper.if_member(user_id)
     return await event.reply(
         phrase.nick.info.format(
             tg=await func.get_name(user_id),
@@ -613,21 +588,6 @@ async def check_info_by_nick(event: Message) -> Message:
             state=state or "Нет",
         ),
     )
-
-
-@func.new_command(
-    [
-        r"/нпоиск$",
-        r"/пник$",
-        r"/игрок$",
-        r"/поискпонику$",
-        r"игрок$",
-        r"нпоиск$",
-        r"пник$",
-    ],
-)
-async def check_info_by_nick_empty(event: Message) -> Message:
-    return await event.reply(phrase.nick.empty)
 
 
 async def _request_city(word: str, user_id: int) -> str:

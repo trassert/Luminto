@@ -6,7 +6,7 @@ from loguru import logger
 from telethon import events
 from telethon.tl.functions.users import GetFullUserRequest
 
-from .. import formatter, nicks, phrase, roles
+from .. import db, formatter, nicks, phrase, roles
 from .client import client
 
 if TYPE_CHECKING:
@@ -89,6 +89,24 @@ async def get_author_by_msgid(chat_id: int, msg_id: int) -> int | None:
         return None
     msg = await client.get_messages(chat_id, ids=msg_id)
     return msg.sender_id if msg else None
+
+
+def not_enough(balance: int, currency: str = phrase.currency) -> str:
+    """Формирует сообщение о недостатке средств."""
+    return phrase.money.not_enough.format(
+        formatter.value_to_str(balance, currency)
+    )
+
+
+async def check_and_deduct_balance(
+    user_id: int,
+    price: int,
+    currency: str = phrase.currency,
+) -> bool | str:
+    """Атомарно списывает сумму или возвращает сообщение об ошибке."""
+    if await db.try_deduct_money(user_id, price):
+        return True
+    return not_enough(await db.get_money(user_id), currency)
 
 
 async def swap_resolve_recipient(event: Message, args: list[str]) -> int | None:

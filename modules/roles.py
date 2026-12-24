@@ -158,27 +158,18 @@ async def set_role(nick: str, role: int) -> None:
 
 
 async def get_blacklist(id: int) -> str | None:
-    try:
-        data = await files.load_json_async(pathes.blacklist)
-    except FileNotFoundError:
-        return None
+    data = await files.load_json_or(pathes.blacklist, {})
     return data.get(str(id))
 
 
 async def add_to_blacklist(id: int, reason: str) -> None:
-    try:
-        data = await files.load_json_async(pathes.blacklist)
-    except FileNotFoundError:
-        data = {}
+    data = await files.load_json_or(pathes.blacklist, {})
     data[str(id)] = reason
     await files.save_json_async(pathes.blacklist, data, indent=True)
 
 
 async def remove_from_blacklist(id: int) -> bool:
-    try:
-        data = await files.load_json_async(pathes.blacklist)
-    except FileNotFoundError:
-        return False
+    data = await files.load_json_or(pathes.blacklist, {})
     if str(id) not in data:
         return False
     del data[str(id)]

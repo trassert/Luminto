@@ -17,11 +17,17 @@ if TYPE_CHECKING:
 logger.info(f"Загружен модуль {__name__}!")
 
 
-async def _require_manager(event: Message) -> str | None:
-    state_name = await states_helper.if_manager(event.sender_id)
-    if not state_name:
-        await event.reply(phrase.state.not_a_author)
-    return state_name
+def require_manager(func):
+    """Передаёт хендлеру название государства, если пользователь — управляющий."""
+
+    async def wrapper(event: Message):
+        state_name = await states_helper.if_manager(event.sender_id)
+        if not state_name:
+            await event.reply(phrase.state.not_a_author)
+            return None
+        return await func(event, state_name)
+
+    return wrapper
 
 
 async def _resolve_user(event: Message, raw: str = "") -> int | None:
@@ -34,6 +40,30 @@ async def _resolve_user(event: Message, raw: str = "") -> int | None:
         if msg_id:
             user_id = await func.get_author_by_msgid(event.chat_id, msg_id)
     return user_id
+
+
+def _parse_amount(arg: str, full: int) -> int | None:
+    """Разбирает сумму из аргумента команды или возвращает None."""
+    if arg in ("все", "всё", "все деньги", "на все"):
+        return int(full)
+    return int(arg) if arg.isdigit() else None
+
+
+async def notify_tax_kicked(state_name: str, kicked: list[int]) -> list[str]:
+    """Уведомляет чат о кикнутых за неуплату и возвращает их имена."""
+    kicked_players = []
+    for player in kicked:
+        nick = await func.get_name(player, minecraft=True)
+        await client.send_message(
+            entity=config.chats.chat,
+            message=phrase.state.tax_kicked.format(
+                player=nick,
+                state=state_name.capitalize(),
+            ),
+            reply_to=config.chats.topics.rp,
+        )
+        kicked_players.append(nick)
+    return kicked_players
 
 
 async def _check_and_update_tier(
@@ -112,10 +142,17 @@ async def states_all_top(event: Message) -> Message:
 
 
 @func.new_command(
-    [r"/создать госво\s(.+)", r"\+госво\s(.+)", r"\+государство\s(.+)"]
+    [
+        r"/создать госво(?:\s(.+))?$",
+        r"\+госво(?:\s(.+))?$",
+        r"\+государство(?:\s(.+))?$",
+    ]
 )
 async def state_make(event: Message) -> Message:
-    arg = event.pattern_match.group(1).strip().capitalize()
+    raw = event.pattern_match.group(1)
+    if not raw:
+        return await event.reply(phrase.state.no_name)
+    arg = raw.strip().capitalize()
 
     if len(arg) > 28:
         return await event.reply(phrase.state.too_long)
@@ -154,16 +191,9 @@ async def state_make(event: Message) -> Message:
         return await event.reply(phrase.state.too_long)
 
 
-@func.new_command([r"/создать госво$", r"\+госво$", r"\+государство$"])
-async def state_make_empty(event: Message) -> Message:
-    return await event.reply(phrase.state.no_name)
-
-
 @func.new_command(r"/г налог(.*)")
-async def state_tax(event: Message) -> Message:
-    state_name = await _require_manager(event)
-    if not state_name:
-        return None
+@require_manager
+async def state_tax(event: Message, state_name: str) -> Message:
 
     arg = event.pattern_match.group(1).strip()
     if not arg or not re.fullmatch(r"-?\d+", arg):
@@ -185,10 +215,8 @@ async def state_tax(event: Message) -> Message:
         r"/collecttax$",
     ],
 )
-async def state_collecttax(event: Message) -> Message:
-    state_name = await _require_manager(event)
-    if not state_name:
-        return None
+@require_manager
+async def state_collecttax(event: Message, state_name: str) -> Message:
 
     state = await states_helper.State(state_name)
     if state.tax <= 0:
@@ -200,18 +228,9 @@ async def state_collecttax(event: Message) -> Message:
 
     message = phrase.state.tax_collected.format(ptx_result["collected"])
     if ptx_result["kicked"]:
-        kicked_players = []
-        for player in ptx_result["kicked"]:
-            nick = await func.get_name(player, minecraft=True)
-            await client.send_message(
-                entity=config.chats.chat,
-                message=phrase.state.tax_kicked.format(
-                    player=nick,
-                    state=state_name.capitalize(),
-                ),
-                reply_to=config.chats.topics.rp,
-            )
-            kicked_players.append(nick)
+        kicked_players = await notify_tax_kicked(
+            state_name, ptx_result["kicked"]
+        )
         message += "\n" + phrase.state.tax_kicked_list.format(
             ", ".join(kicked_players)
         )
@@ -222,10 +241,8 @@ async def state_collecttax(event: Message) -> Message:
 
 
 @func.new_command(r"/г неуплата(.*)")
-async def state_tax_nonpayment(event: Message) -> Message:
-    state_name = await _require_manager(event)
-    if not state_name:
-        return None
+@require_manager
+async def state_tax_nonpayment(event: Message, state_name: str) -> Message:
 
     arg = event.pattern_match.group(1).strip().lower()
     if not arg:
@@ -251,10 +268,8 @@ async def state_tax_nonpayment(event: Message) -> Message:
 
 
 @func.new_command(r"/г периодналогов(.*)")
-async def state_tax_period(event: Message) -> Message:
-    state_name = await _require_manager(event)
-    if not state_name:
-        return None
+@require_manager
+async def state_tax_period(event: Message, state_name: str) -> Message:
 
     arg = event.pattern_match.group(1).strip()
     if not arg or not re.fullmatch(r"-?\d+", arg):
@@ -281,9 +296,7 @@ async def state_enter(event: Message) -> Message:
     nick = await nicks.get_byid(event.sender_id)
     if not nick:
         return await event.reply(phrase.state.not_connected)
-    if await states_helper.if_player(
-        event.sender_id
-    ) or await states_helper.if_author(event.sender_id):
+    if await states_helper.if_member(event.sender_id):
         return await event.reply(phrase.state.already_player)
 
     state = await states_helper.State(arg)
@@ -329,9 +342,7 @@ async def state_get(event: Message):
         arg = ""
 
     if not arg:
-        state_name = await states_helper.if_player(
-            event.sender_id
-        ) or await states_helper.if_author(event.sender_id)
+        state_name = await states_helper.if_member(event.sender_id)
         if not state_name:
             return await event.reply(phrase.state.no_name)
     else:
@@ -504,10 +515,8 @@ async def state_rem(event: Message) -> Message:
         r"/г о госве\s([\s\S]+)",
     ],
 )
-async def state_desc(event: Message) -> Message:
-    state_name = await _require_manager(event)
-    if not state_name:
-        return None
+@require_manager
+async def state_desc(event: Message, state_name: str) -> Message:
 
     new_desc = event.pattern_match.group(1).strip()
     if len(new_desc) > config.cfg.DescriptionsMaxLen:
@@ -520,10 +529,8 @@ async def state_desc(event: Message) -> Message:
 
 
 @func.new_command([r"/г корды\s(.+)", r"/г координаты\s(.+)"])
-async def state_coords(event: Message) -> Message:
-    state_name = await _require_manager(event)
-    if not state_name:
-        return None
+@require_manager
+async def state_coords(event: Message, state_name: str) -> Message:
 
     raw_coords = event.pattern_match.group(1).strip().split()
     try:
@@ -540,10 +547,8 @@ async def state_coords(event: Message) -> Message:
 
 
 @func.new_command([r"/г входы\s(.+)", r"/г вступления\s(.+)"])
-async def state_enter_arg(event: Message) -> Message:
-    state_name = await _require_manager(event)
-    if not state_name:
-        return None
+@require_manager
+async def state_enter_arg(event: Message, state_name: str) -> Message:
 
     state = await states_helper.State(state_name)
     arg = event.pattern_match.group(1).strip().lower()
@@ -588,31 +593,22 @@ async def state_enter_arg(event: Message) -> Message:
     ],
 )
 async def state_add_money(event: Message) -> Message:
-    state_name = await states_helper.if_player(
-        event.sender_id
-    ) or await states_helper.if_author(event.sender_id)
+    state_name = await states_helper.if_member(event.sender_id)
     if not state_name:
         return await event.reply(phrase.state.not_a_member)
 
     arg = event.pattern_match.group(1).strip().lower()
     balance = await db.get_money(event.sender_id)
+    amount = _parse_amount(arg, balance)
 
-    if arg in ("все", "всё", "все деньги", "на все"):
-        amount = balance
-    elif arg.isdigit():
-        amount = int(arg)
-    else:
+    if amount is None:
         return await event.reply(phrase.state.howto_add_balance)
 
     if amount < 1:
         return await event.reply(phrase.money.negative_count)
-    if not await db.try_deduct_money(event.sender_id, amount):
-        balance = await db.get_money(event.sender_id)
-        return await event.reply(
-            phrase.money.not_enough.format(
-                formatter.value_to_str(balance, phrase.currency)
-            ),
-        )
+    balance_check = await func.check_and_deduct_balance(event.sender_id, amount)
+    if balance_check is not True:
+        return await event.reply(balance_check)
 
     await states_helper.add_treasury(state_name, amount)
     return await event.reply(
@@ -630,19 +626,14 @@ async def state_add_money(event: Message) -> Message:
         r"г снять (.+)",
     ],
 )
-async def state_rem_money(event: Message) -> Message:
-    state_name = await _require_manager(event)
-    if not state_name:
-        return None
+@require_manager
+async def state_rem_money(event: Message, state_name: str) -> Message:
 
     state = await states_helper.State(state_name)
     arg = event.pattern_match.group(1).strip().lower()
+    amount = _parse_amount(arg, state.money)
 
-    if arg in ("все", "всё", "все деньги", "на все"):
-        amount = state.money
-    elif arg.isdigit():
-        amount = int(arg)
-    else:
+    if amount is None:
         return await event.reply(phrase.state.howto_rem_balance)
 
     if amount < 1:
@@ -667,10 +658,8 @@ async def state_rem_money(event: Message) -> Message:
         r"/выгнать(.*)",
     ],
 )
-async def state_kick_user(event: Message) -> Message:
-    state_name = await _require_manager(event)
-    if not state_name:
-        return None
+@require_manager
+async def state_kick_user(event: Message, state_name: str) -> Message:
 
     user_id = await _resolve_user(event, event.pattern_match.group(1).strip())
     if user_id is None:
@@ -709,10 +698,8 @@ async def state_kick_user(event: Message) -> Message:
         r"/название госва (.+)",
     ],
 )
-async def state_rename(event: Message) -> Message:
-    state_name = await _require_manager(event)
-    if not state_name:
-        return None
+@require_manager
+async def state_rename(event: Message, state_name: str) -> Message:
 
     new_name = event.pattern_match.group(1).strip().capitalize()
     if len(new_name) > 28:
@@ -742,10 +729,8 @@ async def state_rename(event: Message) -> Message:
 
 
 @func.new_command([r"/г pic$", r"/г картинка$", r"/г фото$"])
-async def state_pic(event: Message) -> Message:
-    state_name = await _require_manager(event)
-    if not state_name:
-        return None
+@require_manager
+async def state_pic(event: Message, state_name: str) -> Message:
     if not event.photo:
         return await event.reply(phrase.state.no_pic)
 
@@ -769,13 +754,16 @@ async def state_congress(event: Message) -> Message:
     return await event.reply(phrase.state.congress_sent.format(name=state_name))
 
 
-@func.new_command(r"/г признать\s(.+)")
+@func.new_command(r"/г признать(?:\s(.+))?$")
 async def state_recognize(event: Message) -> Message:
+    raw = event.pattern_match.group(1)
+    if not raw:
+        return await event.reply(phrase.state.recognize_no_name)
     voter_state = await states_helper.if_author(event.sender_id)
     if not voter_state:
         return await event.reply(phrase.state.not_a_author)
 
-    arg = event.pattern_match.group(1).strip().capitalize()
+    arg = raw.strip().capitalize()
     if not await states_helper.exists(arg):
         return await event.reply(phrase.state.not_find)
     if arg == voter_state:
@@ -796,14 +784,12 @@ async def state_recognize(event: Message) -> Message:
     )
 
 
-@func.new_command(r"/г признать$")
-async def state_recognize_empty(event: Message) -> Message:
-    return await event.reply(phrase.state.recognize_no_name)
-
-
-@func.new_command(r"/г статус\s(.+)")
+@func.new_command(r"/г статус(?:\s(.+))?$")
 async def state_status(event: Message) -> Message:
-    arg = event.pattern_match.group(1).strip().capitalize()
+    raw = event.pattern_match.group(1)
+    if not raw:
+        return await event.reply(phrase.state.status_no_name)
+    arg = raw.strip().capitalize()
     if not await states_helper.exists(arg):
         return await event.reply(phrase.state.not_find)
 
@@ -834,11 +820,6 @@ async def state_status(event: Message) -> Message:
     )
 
 
-@func.new_command(r"/г статус$")
-async def state_status_empty(event: Message) -> Message:
-    return await event.reply(phrase.state.status_no_name)
-
-
 @func.new_command(r"/г передать(.*)")
 async def state_transfer(event: Message) -> Message:
     state_name = await states_helper.if_author(event.sender_id)
@@ -854,9 +835,7 @@ async def state_transfer(event: Message) -> Message:
     nick = await func.get_name(user_id, minecraft=True)
     if nick is None:
         return await event.reply(phrase.state.new_not_connected)
-    if await states_helper.if_player(user_id) or await states_helper.if_author(
-        user_id
-    ):
+    if await states_helper.if_member(user_id):
         return await event.reply(phrase.state.new_already_player)
 
     state = await states_helper.State(state_name)
@@ -939,10 +918,8 @@ async def state_deputy_remove(event: Message) -> Message:
 
 
 @func.new_command([r"/г запретить въезд(.*)"])
-async def state_ban_enter(event: Message) -> Message:
-    state_name = await _require_manager(event)
-    if not state_name:
-        return None
+@require_manager
+async def state_ban_enter(event: Message, state_name: str) -> Message:
 
     arg = event.pattern_match.group(1).strip()
     user_id = await _resolve_user(event, arg)
@@ -989,10 +966,8 @@ async def state_ban_enter(event: Message) -> Message:
 
 
 @func.new_command([r"/г разрешить въезд(.*)"])
-async def state_unban_enter(event: Message) -> Message:
-    state_name = await _require_manager(event)
-    if not state_name:
-        return None
+@require_manager
+async def state_unban_enter(event: Message, state_name: str) -> Message:
 
     arg = event.pattern_match.group(1).strip()
     user_id = await _resolve_user(event, arg)
@@ -1014,10 +989,8 @@ async def state_unban_enter(event: Message) -> Message:
 
 
 @func.new_command([r"/г банлист$"])
-async def state_ban_list(event: Message) -> Message:
-    state_name = await _require_manager(event)
-    if not state_name:
-        return None
+@require_manager
+async def state_ban_list(event: Message, state_name: str) -> Message:
 
     state = await states_helper.State(state_name)
     banned = list(state.banned)

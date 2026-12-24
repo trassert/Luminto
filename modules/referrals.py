@@ -7,17 +7,14 @@ from . import files, nicks, pathes
 logger.info(f"Загружен модуль {__name__}!")
 
 
-async def _get_default_data() -> dict[str, Any]:
+def _get_default_data() -> dict[str, Any]:
     """Возвращает структуру данных по умолчанию"""
     return {"referrals": {}, "referrers": {}}
 
 
 async def _load() -> dict[str, Any]:
     """Загружает данные из файла"""
-    try:
-        return await files.load_json_async(pathes.referrals)
-    except FileNotFoundError:
-        return await _get_default_data()
+    return await files.load_json_or(pathes.referrals, _get_default_data())
 
 
 async def check_uses(referral_id: int) -> list[int]:

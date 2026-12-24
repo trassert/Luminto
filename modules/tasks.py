@@ -18,7 +18,7 @@ from . import (
     states_helper,
 )
 from .telegram.client import aio, client
-from .telegram.states import _check_and_update_tier
+from .telegram.states import _check_and_update_tier, notify_tax_kicked
 
 logger.info(f"Загружен модуль {__name__}!")
 
@@ -65,8 +65,6 @@ async def rewards():
 
 
 async def pay_state_taxes() -> None:
-    from .telegram import func
-
     logger.info("Проверяем налоги государств..")
     states = await states_helper.get_all()
 
@@ -83,15 +81,7 @@ async def pay_state_taxes() -> None:
         except ValueError, AttributeError:
             pass
         ptx_result = await state.pay_tax()
-        for kicked_player in ptx_result["kicked"]:
-            await client.send_message(
-                entity=config.chats.chat,
-                message=phrase.state.tax_kicked.format(
-                    player=await func.get_name(kicked_player, minecraft=True),
-                    state=state_name.capitalize(),
-                ),
-                reply_to=config.chats.topics.rp,
-            )
+        await notify_tax_kicked(state_name, ptx_result["kicked"])
         await _check_and_update_tier(
             state,
             len(state.players),

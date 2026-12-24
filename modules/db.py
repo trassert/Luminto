@@ -13,20 +13,13 @@ logger.info(f"Загружен модуль {__name__}!")
 
 async def get_money(id: int) -> int:
     """Получение баланса с защитой от чтения во время записи."""
-    id_str = str(id)
-    try:
-        data = await files.load_json_async(pathes.money)
-    except FileNotFoundError:
-        return 0
-    return data.get(id_str, 0)
+    data = await files.load_json_or(pathes.money, {})
+    return data.get(str(id), 0)
 
 
 async def get_all_money():
     """Получить все деньги"""
-    try:
-        data = await files.load_json_async(pathes.money)
-    except FileNotFoundError:
-        return 0
+    data = await files.load_json_or(pathes.money, {})
     return sum(data.values())
 
 
@@ -550,10 +543,7 @@ class CitiesGame:
 
 async def mailing_get():
     users = (await nicks.get_all()).values()
-    try:
-        data = await files.load_json_async(pathes.mailing)
-    except FileNotFoundError:
-        data = {}
+    data = await files.load_json_or(pathes.mailing, {})
     unsub_set = set(data.get("unsub", []))
     return [x for x in users if x not in unsub_set]
 
@@ -608,10 +598,7 @@ _crocomap_cache: dict | None = None
 async def _crocomap() -> dict:
     global _crocomap_cache
     if _crocomap_cache is None:
-        try:
-            _crocomap_cache = await files.load_json_async(pathes.crocomap)
-        except FileNotFoundError:
-            _crocomap_cache = {}
+        _crocomap_cache = await files.load_json_or(pathes.crocomap, {})
     return _crocomap_cache
 
 
@@ -657,10 +644,7 @@ async def remove_pending_hint(id: int | str):
 
 
 async def get_latest_pending_hint() -> dict:
-    try:
-        data = await files.load_json_async(pathes.pending_hints)
-    except FileNotFoundError:
-        return {}
+    data = await files.load_json_or(pathes.pending_hints, {})
     if not data:
         return {}
     hint_id = max(data, key=int)
@@ -670,10 +654,7 @@ async def get_latest_pending_hint() -> dict:
 
 
 async def get_hint_byid(id: str | int) -> dict | None:
-    try:
-        data = await files.load_json_async(pathes.pending_hints)
-    except FileNotFoundError:
-        return None
+    data = await files.load_json_or(pathes.pending_hints, {})
     return data.get(str(id))
 
 
@@ -700,10 +681,7 @@ async def add_mine_top(id: int | str, count: int):
 
 
 async def get_mine_top() -> list[tuple[str, int]]:
-    try:
-        data = await files.load_json_async(pathes.mine_stat)
-    except FileNotFoundError:
-        return []
+    data = await files.load_json_or(pathes.mine_stat, {})
     return sorted(data.items(), key=lambda x: -x[1])
 
 

@@ -48,36 +48,15 @@ async def add_balance(event: Message):
 
 @func.new_command([r"\+staff(.*)", r"\+стафф(.*)"], min_role=roles.OWNER)
 async def add_staff(event: Message):
-    arg = event.pattern_match.group(1).strip()
-    try:
-        user = (
-            await func.get_id(arg)
-            if arg
-            else await func.get_author_by_msgid(
-                event.chat_id,
-                func.get_reply_message_id(event),
-            )
-        )
-    except Exception:
-        user = None
-    if user is None:
-        return await event.reply(phrase.money.no_people)
-    tag = await func.get_name(user)
-    nick = await nicks.get_byid(user)
-    if not nick:
-        return await event.reply(phrase.perms.no_minecraft)
-    current_role = await roles.get_role(nick)
-    if current_role == roles.OWNER:
-        return await event.reply(phrase.perms.max_role)
-    new_role = current_role + 1
-    await roles.set_role(nick, new_role)
-    return await event.reply(
-        phrase.perms.upgrade.format(nick=tag, staff=new_role),
-    )
+    return await _change_staff(event, 1)
 
 
 @func.new_command([r"\-staff(.*)", r"\-стафф(.*)"], min_role=roles.OWNER)
 async def del_staff(event: Message):
+    return await _change_staff(event, -1)
+
+
+async def _change_staff(event: Message, step: int) -> Message:
     arg = event.pattern_match.group(1).strip()
     try:
         user = (
@@ -97,13 +76,14 @@ async def del_staff(event: Message):
     if not nick:
         return await event.reply(phrase.perms.no_minecraft)
     current_role = await roles.get_role(nick)
-    if current_role == roles.DEFAULT:
+    if step > 0 and current_role == roles.OWNER:
+        return await event.reply(phrase.perms.max_role)
+    if step < 0 and current_role == roles.DEFAULT:
         return await event.reply(phrase.perms.min_role)
-    new_role = current_role - 1
+    new_role = current_role + step
     await roles.set_role(nick, new_role)
-    return await event.reply(
-        phrase.perms.downgrade.format(nick=tag, staff=new_role),
-    )
+    template = phrase.perms.upgrade if step > 0 else phrase.perms.downgrade
+    return await event.reply(template.format(nick=tag, staff=new_role))
 
 
 @func.new_command(r"/сменитьник(.*)", min_role=roles.ADMIN)

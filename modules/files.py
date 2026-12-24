@@ -32,19 +32,43 @@ def _safe_path(filepath: Path) -> Path:
     return resolved
 
 
+def _prepare(filepath: Path) -> Path:
+    """Проверяет путь и создаёт родительскую директорию."""
+    filepath = _safe_path(filepath)
+    ensure_parent(filepath)
+    return filepath
+
+
+def _tmp(filepath: Path) -> Path:
+    """Возвращает путь временного файла для атомарной записи."""
+    return filepath.with_name(f"{filepath.name}.tmp")
+
+
+def _write_sync(filepath: Path, dump: bytes) -> None:
+    """Атомарно записывает байты в файл."""
+    tmp = _tmp(filepath)
+    with tmp.open("wb") as f:
+        f.write(dump)
+    tmp.replace(filepath)
+
+
+async def _write_async(filepath: Path, dump: bytes) -> None:
+    """Атомарно записывает байты в файл асинхронно."""
+    tmp = _tmp(filepath)
+    async with aiofiles.open(tmp, "wb") as f:
+        await f.write(dump)
+    tmp.replace(filepath)
+
+
 def save_json_sync(
     filepath: Path,
     data: dict,
     sort_keys: bool = False,
     indent: bool = False,
 ):
-    filepath = _safe_path(filepath)
-    ensure_parent(filepath)
+    filepath = _prepare(filepath)
     options = orjson_options(sort_keys=sort_keys, indent=indent)
-    tmp = filepath.with_name(f"{filepath.name}.tmp")
-    with tmp.open("wb") as f:
-        f.write(orjson.dumps(data, option=options))
-    tmp.replace(filepath)
+    _write_sync(filepath, orjson.dumps(data, option=options))
 
 
 def load_json_sync(filepath: Path) -> dict:
@@ -78,21 +102,26 @@ async def load_json_async(filepath: Path) -> dict:
     return orjson.loads(raw)
 
 
+async def load_json_or(filepath: Path, default: Any = None) -> Any:
+    """Загружает JSON или возвращает значение по умолчанию, если файла нет."""
+    try:
+        return await load_json_async(filepath)
+    except FileNotFoundError:
+        return default
+
+
 async def save_json_async(
     filepath: Path,
     data: dict,
     sort_keys: bool = False,
     indent: bool = False,
 ):
-    filepath = _safe_path(filepath)
-    ensure_parent(filepath)
+    filepath = _prepare(filepath)
     lock = await get_lock(filepath)
     options = orjson_options(sort_keys=sort_keys, indent=indent)
     dump = orjson.dumps(data, option=options)
-    tmp = filepath.with_name(f"{filepath.name}.tmp")
-    async with lock, aiofiles.open(tmp, "wb") as f:
-        await f.write(dump)
-    tmp.replace(filepath)
+    async with lock:
+        await _write_async(filepath, dump)
 
 
 async def load_text_async(filepath: Path) -> str:
@@ -103,13 +132,10 @@ async def load_text_async(filepath: Path) -> str:
 
 
 async def save_text_async(filepath: Path, text: str):
-    filepath = _safe_path(filepath)
-    ensure_parent(filepath)
+    filepath = _prepare(filepath)
     lock = await get_lock(filepath)
-    tmp = filepath.with_name(f"{filepath.name}.tmp")
-    async with lock, aiofiles.open(tmp, "w", encoding="utf-8") as f:
-        await f.write(text)
-    tmp.replace(filepath)
+    async with lock:
+        await _write_async(filepath, text.encode("utf-8"))
 
 
 async def remove_file_async(filepath: Path):
@@ -127,7 +153,7 @@ async def update_json_async(
     sort_keys: bool = False,
     indent: bool = False,
 ) -> Any:
-    filepath = _safe_path(filepath)
+    filepath = _prepare(filepath)
     lock = await get_lock(filepath)
     options = orjson_options(sort_keys=sort_keys, indent=indent)
     async with lock:
@@ -137,12 +163,7 @@ async def update_json_async(
         except FileNotFoundError:
             data = {}
         result = updater(data)
-        ensure_parent(filepath)
-        dump = orjson.dumps(data, option=options)
-        tmp = filepath.with_name(f"{filepath.name}.tmp")
-        async with aiofiles.open(tmp, "wb") as f:
-            await f.write(dump)
-        tmp.replace(filepath)
+        await _write_async(filepath, orjson.dumps(data, option=options))
         return result
 
 

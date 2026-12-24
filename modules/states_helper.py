@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import datetime
 
 import anyio
@@ -180,18 +180,19 @@ async def get_all(sort_by: str = "players") -> dict[str, dict]:
     return dict(sorted(all_data.items(), key=key, reverse=True))
 
 
-async def if_author(player_id: int) -> str | None:
+async def _find(predicate: Callable[[dict], bool]) -> str | None:
     async for name, data in iter_states():
-        if data.get("author") == player_id:
+        if predicate(data):
             return name
     return None
+
+
+async def if_author(player_id: int) -> str | None:
+    return await _find(lambda data: data.get("author") == player_id)
 
 
 async def if_deputy(player_id: int) -> str | None:
-    async for name, data in iter_states():
-        if data.get("deputy") == player_id:
-            return name
-    return None
+    return await _find(lambda data: data.get("deputy") == player_id)
 
 
 async def if_manager(player_id: int) -> str | None:
@@ -199,10 +200,11 @@ async def if_manager(player_id: int) -> str | None:
 
 
 async def if_player(player_id: int) -> str | None:
-    async for name, data in iter_states():
-        if player_id in data.get("players", []):
-            return name
-    return None
+    return await _find(lambda data: player_id in data.get("players", []))
+
+
+async def if_member(player_id: int) -> str | None:
+    return await if_player(player_id) or await if_author(player_id)
 
 
 async def remove(state_name: str) -> bool:

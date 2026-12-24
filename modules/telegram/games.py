@@ -106,22 +106,17 @@ async def crocodile_bet(event: Message):
 
     sender_balance = await db.get_money(event.sender_id)
     if sender_balance < bet:
-        return await event.reply(
-            phrase.money.not_enough.format(
-                formatter.value_to_str(sender_balance, phrase.currency)
-            )
-        )
+        return await event.reply(func.not_enough(sender_balance))
 
     async with _crocodile_lock:
         all_bets = CrocodileGame.get_bets()
         if str(event.sender_id) in all_bets:
             return await event.reply(phrase.crocodile.bet_already)
-        if not await db.try_deduct_money(event.sender_id, bet):
-            return await event.reply(
-                phrase.money.not_enough.format(
-                    formatter.value_to_str(sender_balance, phrase.currency)
-                )
-            )
+        balance_check = await func.check_and_deduct_balance(
+            event.sender_id, bet
+        )
+        if balance_check is not True:
+            return await event.reply(balance_check)
         all_bets[str(event.sender_id)] = bet
         await CrocodileGame.set_bets(all_bets)
     return await event.reply(
@@ -390,15 +385,11 @@ async def cities_callback(event: events.CallbackQuery.Event):
                     phrase.cities.already_ingame, alert=True
                 )
 
-            if not await db.try_deduct_money(
+            balance_check = await func.check_and_deduct_balance(
                 event.sender_id, config.cfg.PriceForCities
-            ):
-                balance = await db.get_money(event.sender_id)
-                return await event.answer(
-                    phrase.money.not_enough.format(
-                        formatter.value_to_str(balance, phrase.currency)
-                    )
-                )
+            )
+            if balance_check is not True:
+                return await event.answer(balance_check)
             Cities.add_player(event.sender_id)
 
             names = [await func.get_name(pid) for pid in Cities.get_players()]
