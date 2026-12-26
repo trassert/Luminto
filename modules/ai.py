@@ -6,7 +6,7 @@ import httpx
 from loguru import logger
 from openai import AsyncOpenAI
 
-from . import config, files, pathes, phrase
+from . import config, files, mcwiki, pathes, phrase
 
 logger.info(f"Загружен модуль {__name__}!")
 VALID_ROLES = {"system", "user", "assistant"}
@@ -36,6 +36,12 @@ class AI:
             else None,
         )
         self.wiki_client = httpx.AsyncClient(timeout=self.wiki_timeout)
+        self.mcwiki = mcwiki.McWiki(
+            self.wiki_client,
+            ai_cfg.McWikiBaseUrl,
+            ai_cfg.McWikiMaxChars,
+            ai_cfg.McWikiSearchLimit,
+        )
         self.history_file = pathes.ai
         self.system_prompt = phrase.ai.prompt
         self.history = None
@@ -122,19 +128,32 @@ class AI:
         response.raise_for_status()
         return response.text
 
+    @staticmethod
+    def _arg(call, key: str) -> str:
+        try:
+            return str(json.loads(call.function.arguments or "{}").get(key, ""))
+        except json.JSONDecodeError:
+            return ""
+
     async def _call_tool(self, call) -> str:
         name = call.function.name
         if name == "get_wiki_index":
             return await self._wiki_get(self.wiki_llms_url)
         if name == "read_wiki_page":
-            try:
-                args = json.loads(call.function.arguments or "{}")
-                url = str(args.get("url", ""))
-            except json.JSONDecodeError:
-                return "Некорректные аргументы инструмента."
+            url = self._arg(call, "url")
             if not self._is_wiki_url(url):
                 return "Можно читать только страницы этой вики."
             return await self._wiki_get(url)
+        if name == "search_mcwiki":
+            query = self._arg(call, "query").strip()
+            if not query:
+                return "Укажите поисковый запрос."
+            return await self.mcwiki.search(query)
+        if name == "read_mcwiki":
+            title = self._arg(call, "title").strip()
+            if not title:
+                return "Укажите название статьи."
+            return await self.mcwiki.read(title)
         return f"Неизвестный инструмент: {name}"
 
     async def _chat(self, stream: bool):

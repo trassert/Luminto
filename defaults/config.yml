@@ -6,6 +6,9 @@ Ai:
   CharsPerToken: 3
   WikiBaseUrl: "https://wiki.lumintomc.ru"
   WikiLlmsUrl: "https://wiki.lumintomc.ru/llms.txt"
+  McWikiBaseUrl: "https://ru.minecraft.wiki"
+  McWikiMaxChars: 4000
+  McWikiSearchLimit: 5
   TgMaxMessageLen: 4000
   TgEditStep: 200
 
