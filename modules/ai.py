@@ -91,9 +91,9 @@ class AI:
             and m.get("role") in VALID_ROLES
             and m.get("content")
         ]
-        if not h:
-            h = [{"role": "system", "content": self.system_prompt}]
-        elif h[0]["role"] != "system":
+        if h and h[0]["role"] == "system":
+            h[0]["content"] = self.system_prompt
+        else:
             h.insert(0, {"role": "system", "content": self.system_prompt})
 
         self.total_tokens = sum(self._tokens(m.get("content", "")) for m in h)
@@ -173,9 +173,11 @@ class AI:
         self.add_to_history(user, prompt)
         full = ""
         try:
-            resp = await self._chat(stream=False)
-            msg = resp.choices[0].message
-            if msg.tool_calls:
+            while True:
+                resp = await self._chat(stream=False)
+                msg = resp.choices[0].message
+                if not msg.tool_calls:
+                    break
                 self.history.append(msg.model_dump(exclude_none=True))
                 for call in msg.tool_calls:
                     self.history.append(
@@ -185,16 +187,10 @@ class AI:
                             "content": await self._call_tool(call),
                         }
                     )
-                resp = await self._chat(stream=True)
+            full = msg.content or ""
+            if full:
+                yield full
             else:
-                resp = await self._chat(stream=True)
-
-            async for chunk in resp:
-                choice = chunk.choices[0] if chunk.choices else None
-                if choice and choice.delta.content:
-                    full += choice.delta.content
-                    yield choice.delta.content
-            if not full:
                 logger.warning("Пустой ответ модели.")
         finally:
             if full:
