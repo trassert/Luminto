@@ -1,0 +1,100 @@
+bot:
+  token: ""
+  session_timeout_minutes: 60
+  max_passwords_per_page: 5
+  password_display_seconds: 30
+  search_results_limit: 20
+  search_min_score: 0.4
+  callback_token_length: 12
+
+auth:
+  max_attempts: 5
+  cooldown_minutes: 5
+
+storage:
+  directory: "data"
+  file_mode: "600"
+  dir_mode: "700"
+
+keyboard:
+  resize: true
+  persistent: true
+
+crypto:
+  version: 1
+  salt_bytes: 16
+  iterations: 600000
+  algorithm: "sha256"
+  key_length: 32
+
+generator:
+  length: 16
+  max_length: 128
+  use_special: true
+  letters: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  digits: "0123456789"
+  special: "!@#$%^&*()-_=+[]{}|;:,.<>?/"
+  special_flags: ["+с", "+символы", "+s", "+special"]
+  no_special_flags: ["-с", "-символы", "-s", "-special"]
+
+log:
+  level: "INFO"
+  format: "[{time:HH:mm:ss} <level>{level}</level>]: <green>{file}:{function}</green> <cyan>></cyan> {message}"
+  started: "Бот запущен..."
+  stopped: "Бот остановлен."
+  no_token: "Не задан токен бота в config/config.yml"
+  closing: "Закрываю бота!"
+  webhook_error: "Не удалось удалить webhook"
+  exception: "Ошибка при выполнении операции"
+
+msg:
+  welcome: "🔐 Привет! Я ваше безопасное хранилище паролей.\nВыберите действие:"
+  welcome_auth: "🔐 Привет! Я ваше безопасное хранилище паролей.\n\n🔑 Введите мастер-пароль для доступа к сейфу.\n(Он не сохраняется, используется только для шифрования)"
+  master_password_prompt: "🔑 Введите ваш мастер-пароль для доступа к сейфу.\n(Он не сохраняется, используется только для шифрования)"
+  master_password_empty: "❌ Пароль не может быть пустым. Введите мастер-пароль:"
+  session_started: "✅ Сессия активирована на {minutes} мин. Теперь вы можете просматривать или добавлять пароли."
+  auth_required: "🔒 Для продолжения введите мастер-пароль."
+  login_blocked: "⏳ Слишком много попыток. Повторите через {minutes} мин."
+  password_added: "✅ Пароль для '<b>{key}</b>' успешно сохранен и зашифрован."
+  password_list_empty: "📭 У вас пока нет сохраненных паролей."
+  password_revealed: "👁️ Пароль для '<b>{key}</b>':\n<code>{value}</code>\n\n⚠️ Не пересылайте это сообщение!"
+  generated_saved: "✅ Пароль для '<b>{key}</b>' сгенерирован и сохранен!\n\n🔐 Ваш пароль:\n<code>{value}</code>\n\n⚠️ Скопируйте его сейчас, сообщение будет удалено через {seconds} сек."
+  generated_password: "🔐 Сгенерированный пароль:\n<code>{value}</code>\n\nДлина: {length}, Спецсимволы: {special}"
+  error_decrypt: "❌ Ошибка расшифровки. Неверный мастер-пароль или поврежденные данные."
+  error_generic: "❌ Произошла ошибка. Попробуйте позже."
+  error_gen_usage: "❌ Использование: <code>/genpass &lt;длина&gt; [+с]</code>\nПример: <code>/genpass 16 +с</code>"
+  error_gen_flag: "❌ Неизвестный флаг. Используйте +с или -с."
+  len_is_int: "❌ Длина должна быть числом."
+  error_gen_length: "❌ Длина должна быть от 1 до {max_length}."
+  btn_add: "➕ Добавить пароль"
+  btn_list: "📋 Мои пароли"
+  btn_back: "🔙 Назад"
+  btn_next: "▶️ Далее"
+  btn_prev: "◀️ Назад"
+  btn_delete: "🗑️ Удалить этот пароль"
+  btn_delete_yes: "✅ Да, удалить"
+  btn_delete_no: "❌ Отмена"
+  btn_generate: "🎲 Сгенерировать надежный пароль"
+  btn_key: "🔑 {key}"
+  btn_find: "🔍 Найти"
+  btn_menu: "🏠 В меню"
+  prompt_key: "Введите название (ключ) для пароля (например, 'telegram', 'google'):"
+  prompt_key_empty: "❌ Ключ не может быть пустым. Введите название:"
+  prompt_search: "🔍 Введите часть названия для поиска:"
+  search_query_empty: "❌ Введите запрос для поиска."
+  search_not_found: "🔍 Ничего не найдено. Введите другой запрос:"
+  search_expired: "🔍 Поиск устарел. Нажмите «Найти» ещё раз."
+  search_header: "🔍 Результаты поиска:\n📄 Страница {page}/{total_pages}\n{action}"
+  prompt_value: "Введите сам пароль для '<b>{key}</b>':"
+  prompt_value_empty: "❌ Пароль не может быть пустым. Введите пароль для '<b>{key}</b>':"
+  action_select: "Выберите пароль из списка, чтобы увидеть его, или нажмите 'Назад'."
+  list_header: "📄 Страница {page}/{total_pages}\n{action}"
+  delete_confirm: "⚠️ Вы уверены, что хотите удалить пароль для '<b>{key}</b>'?\nЭто действие нельзя отменить!"
+  key_not_found: "Ключ не найден (уже удален?)"
+  answer_saved: "Пароль сохранен!"
+  answer_deleted: "Удалено!"
+  answer_shown: "Пароль показан ниже 👇"
+  cancel_done: "✅ Действие отменено."
+  mark_yes: "✅"
+  mark_no: "❌"
+  help: "🤖 <b>Бот-хранилище паролей</b>\n\n📜 <b>Список доступных команд:</b>\n/start - Главное меню\n/login - Войти (активировать сессию)\n/cancel - Отменить текущее действие\n/genpass &lt;длина&gt; [+с] - Сгенерировать пароль (пример: <code>/genpass 16 +с</code>)\n/help - Показать эту справку\n\n💡 <b>Советы:</b>\n• Используйте кнопку 🎲 при добавлении пароля для авто-генерации.\n• Чтобы удалить пароль, откройте его и нажмите 🗑️.\n• Сессия длится {minutes} мин, затем нужно ввести мастер-пароль снова.\n\n⚠️ <b>Важно:</b> Мастер-пароль не восстанавливается!"
