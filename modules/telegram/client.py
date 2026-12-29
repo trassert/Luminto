@@ -56,6 +56,7 @@ from . import (  # noqa: E402, F401
     games,
     mailing,
     misc,
+    moderation,
     notes,
     referrals,
     shop,
