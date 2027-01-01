@@ -1,12 +1,14 @@
 import json
 from collections.abc import AsyncGenerator
+from datetime import datetime
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 import httpx
 from loguru import logger
 from openai import AsyncOpenAI
 
-from . import config, files, mcwiki, pathes, phrase
+from . import config, files, mcwiki, pathes, phrase, web
 
 logger.info(f"Загружен модуль {__name__}!")
 VALID_ROLES = {"system", "user", "assistant"}
@@ -42,6 +44,9 @@ class AI:
             ai_cfg.McWikiMaxChars,
             ai_cfg.McWikiSearchLimit,
         )
+        self.timezone = ZoneInfo(ai_cfg.Timezone)
+        self.time_format = ai_cfg.TimeFormat
+        self.web = web.SafeWeb(ai_cfg)
         self.history_file = pathes.ai
         self.system_prompt = phrase.ai.prompt
         self.history = None
@@ -109,6 +114,7 @@ class AI:
 
     async def close(self):
         await self.wiki_client.aclose()
+        await self.web.client.aclose()
         await self.client.close()
 
     def _is_wiki_url(self, url: str) -> bool:
@@ -127,6 +133,10 @@ class AI:
         response = await self.wiki_client.get(url)
         response.raise_for_status()
         return response.text
+
+    def current_time(self) -> str:
+        """Возвращает текущие дату и время в часовом поясе из конфига."""
+        return datetime.now(self.timezone).strftime(self.time_format)
 
     @staticmethod
     def _arg(call, key: str) -> str:
@@ -154,6 +164,18 @@ class AI:
             if not title:
                 return "Укажите название статьи."
             return await self.mcwiki.read(title)
+        if name == "get_current_time":
+            return self.current_time()
+        if name == "web_search":
+            query = self._arg(call, "query").strip()
+            if not query:
+                return "Укажите поисковый запрос."
+            return await self.web.search(query)
+        if name == "web_read":
+            url = self._arg(call, "url").strip()
+            if not url:
+                return "Укажите ссылку."
+            return await self.web.read(url)
         return f"Неизвестный инструмент: {name}"
 
     async def _chat(self, stream: bool):

@@ -11,6 +11,17 @@ Ai:
   McWikiSearchLimit: 5
   TgMaxMessageLen: 4000
   TgEditStep: 200
+  Timezone: "Europe/Moscow"
+  TimeFormat: "%Y-%m-%d %H:%M:%S %Z"
+  WebTimeout: 10
+  WebMaxBytes: 262144
+  WebMaxChars: 4000
+  WebSnippetChars: 300
+  WebMaxRedirects: 3
+  WebSearchLimit: 5
+  WebSearchUrl: "https://www.bing.com/search"
+  WebUserAgent: "Mozilla/5.0 (compatible; LumintoBot/1.3)"
+  WebAllowedPorts: [80, 443]
 
 UseIPv6: false
 EthernetChannel: 1000 #Mbit/s
