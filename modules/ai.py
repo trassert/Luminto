@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import AsyncGenerator
 from datetime import datetime
@@ -51,18 +52,21 @@ class AI:
         self.system_prompt = phrase.ai.prompt
         self.history = None
         self.total_tokens = 0
+        self.lock = asyncio.Lock()
 
     def _tokens(self, s):
         return len(s) // self.cpt if s else 0
 
     def add_to_history(self, role, content):
+        is_assistant = role == "assistant"
+        text = content if is_assistant else f"({role}: {content})"
         self.history.append(
             {
-                "role": "assistant" if role == "assistant" else "user",
-                "content": content,
+                "role": "assistant" if is_assistant else "user",
+                "content": text,
             }
         )
-        self.total_tokens += self._tokens(content)
+        self.total_tokens += self._tokens(text)
         start = 1 if self.history[0].get("role") == "system" else 0
         while (
             self.total_tokens > self.max_history_tokens
@@ -191,6 +195,11 @@ class AI:
         )
 
     async def generate_response(self, user, prompt) -> AsyncGenerator[str]:
+        async with self.lock:
+            async for chunk in self._generate(user, prompt):
+                yield chunk
+
+    async def _generate(self, user, prompt) -> AsyncGenerator[str]:
         self.history = self.history or await self._load()
         self.add_to_history(user, prompt)
         full = ""
