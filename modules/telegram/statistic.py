@@ -81,7 +81,7 @@ async def inactive_check(event: Message):
         for nick, user_id in (await nicks.get_all()).items()
     }
     all_data = [
-        (nick, count)
+        (nick, linked[nick.lower()], count)
         for nick, count in await stat.get_inactive()
         if linked.get(nick.lower()) in participants
     ]
@@ -90,8 +90,8 @@ async def inactive_check(event: Message):
         return await event.reply(phrase.stat.empty)
 
     players = "\n".join(
-        f"{i}. {name} - {count}"
-        for i, (name, count) in enumerate(
+        f"{i}. [{nick}](tg://user?id={user_id}) - {count}"
+        for i, (nick, user_id, count) in enumerate(
             all_data[: config.cfg.MaxStatPlayers],
             1,
         )
