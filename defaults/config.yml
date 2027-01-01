@@ -153,4 +153,8 @@ MiniMessage:
   MaxLen: 16
   Scale: 12
 
+Notes:
+  PhotoExt: "jpg"
+  CaptionLimit: 1024
+
 LuckPermsURL: "http://127.0.0.1:8080"

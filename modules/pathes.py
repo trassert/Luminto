@@ -40,6 +40,7 @@ bl_city = db / "cities" / "blacklist.txt"
 bot = db / "bot"
 states = db / "states"
 notes = db / "notes"
+notes_pic = notes / "pics"
 stats = db / "chat_stats"
 
 log = root / "log"

@@ -138,6 +138,14 @@ async def save_text_async(filepath: Path, text: str):
         await _write_async(filepath, text.encode("utf-8"))
 
 
+async def save_bytes_async(filepath: Path, data: bytes):
+    """Атомарно записывает байты в файл."""
+    filepath = _prepare(filepath)
+    lock = await get_lock(filepath)
+    async with lock:
+        await _write_async(filepath, data)
+
+
 async def remove_file_async(filepath: Path):
     filepath = _safe_path(filepath)
     p = anyio.Path(filepath)
