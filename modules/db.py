@@ -241,7 +241,7 @@ class Statistic:
         await files.update_json_async(filepath, _updater, sort_keys=True)
 
     async def get_inactive(self):
-        """Возвращает всех игроков по возрастанию активности за период."""
+        """Возвращает активных игроков по возрастанию активности за период."""
         if not pathes.stats.exists():
             return []
         data = {}
@@ -249,6 +249,9 @@ class Statistic:
             if file.suffix != ".json":
                 continue
             try:
+                total = await self.get(file.stem, all_days=True)
+                if total <= 0:
+                    continue
                 data[file.stem] = await self.get(file.stem)
             except Exception:
                 logger.warning(
