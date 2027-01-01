@@ -42,6 +42,11 @@ CrocodileDefaultMinBet: 1
 
 # Статистика
 MaxStatPlayers: 10
+StatPeriods:
+  день: 1
+  неделя: 7
+  месяц: 30
+  год: 365
 
 # Типы государств
 Type0Players: 1

@@ -240,6 +240,22 @@ class Statistic:
 
         await files.update_json_async(filepath, _updater, sort_keys=True)
 
+    async def get_inactive(self):
+        """Возвращает всех игроков по возрастанию активности за период."""
+        if not pathes.stats.exists():
+            return []
+        data = {}
+        for file in pathes.stats.iterdir():
+            if file.suffix != ".json":
+                continue
+            try:
+                data[file.stem] = await self.get(file.stem)
+            except Exception:
+                logger.warning(
+                    f"Ошибка при получении статистики для игрока {file.stem}",
+                )
+        return sorted(data.items(), key=lambda item: (item[1], item[0].lower()))
+
     async def get_raw(self) -> dict[str, int]:
         totals = defaultdict(int)
         if not pathes.stats.exists():

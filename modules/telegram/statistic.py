@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
-from .. import config, crocostat, db, formatter, mcrcon, pathes, phrase
+from .. import config, crocostat, db, formatter, mcrcon, nicks, pathes, phrase
 from . import func
 from .client import client
 lazy from .. import chart
@@ -57,6 +57,47 @@ async def active_check(event: Message):
         )
     return await event.respond(
         phrase.stat.chat.format(time=time_str, text=players),
+    )
+
+
+@func.new_command(r"/топ неактив(.*)")
+async def inactive_check(event: Message):
+    if event.chat_id != config.chats.chat:
+        return await event.reply(phrase.stat.chat_only)
+
+    arg = event.pattern_match.group(1).strip().lower()
+    periods = config.cfg.StatPeriods
+    time_str = arg if hasattr(periods, arg) else "месяц"
+    days = getattr(periods, time_str)
+
+    stat = db.Statistic(days=days)
+    participants = {
+        user.id
+        async for user in client.iter_participants(config.chats.chat)
+        if not user.bot
+    }
+    linked = {
+        nick.lower(): user_id
+        for nick, user_id in (await nicks.get_all()).items()
+    }
+    all_data = [
+        (nick, count)
+        for nick, count in await stat.get_inactive()
+        if linked.get(nick.lower()) in participants
+    ]
+
+    if not all_data:
+        return await event.reply(phrase.stat.empty)
+
+    players = "\n".join(
+        f"{i}. {name} - {count}"
+        for i, (name, count) in enumerate(
+            all_data[: config.cfg.MaxStatPlayers],
+            1,
+        )
+    )
+    return await event.respond(
+        phrase.stat.inactive.format(time=time_str, text=players),
     )
 
 
