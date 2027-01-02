@@ -16,14 +16,29 @@ if TYPE_CHECKING:
 logger.info(f"Загружен модуль {__name__}!")
 
 
-@func.new_command([r"/ai ([\s\S]+)", r"/ии ([\s\S]+)"], min_role=1)
+async def _photo_source(event: Message) -> Message | None:
+    if event.photo:
+        return event
+    if event.reply_to_msg_id:
+        reply = await event.get_reply_message()
+        if reply is not None and reply.photo:
+            return reply
+    return None
+
+
+@func.new_command(
+    [r"/ai(?:\s+([\s\S]*))?$", r"/ии(?:\s+([\s\S]*))?$"],
+    min_role=1,
+)
 async def ai_handler(event: Message):
     if event.chat_id != config.chats.chat:
         return await event.reply(phrase.ai.not_in_chat)
+    req = (event.pattern_match.group(1) or "").strip()
+    if not req and not event.photo and not event.reply_to_msg_id:
+        return await event.reply(phrase.ai.no_question)
     fw_request = floodwait.WaitAI.request(event.sender_id)
     if fw_request is False:
         return await event.reply(phrase.wait.ai)
-    req = event.pattern_match.group(1).strip()
     if fw_request:
         message = await event.reply(
             phrase.ai.wait_until.format(
@@ -38,6 +53,31 @@ async def ai_handler(event: Message):
         message = await event.reply(
             phrase.ai.wait.format(emoji=config.phrases.wait_emoji)
         )
+    source = await _photo_source(event)
+    if not req and source is None:
+        return await message.edit(phrase.ai.no_question)
+    photo = None
+    if source is not None:
+        file_info = getattr(source, "file", None)
+        file_size = getattr(file_info, "size", None)
+        if (
+            isinstance(file_size, int)
+            and file_size > config.cfg.Ai.PhotoMaxBytes
+        ):
+            return await message.edit(phrase.ai.photo_too_big)
+        try:
+            data = await source.download_media(file=bytes)
+        except Exception as e:
+            logger.error(f"Ошибка загрузки фото для ИИ: {e}")
+            return await message.edit(phrase.ai.error)
+        if not isinstance(data, bytes) or not data:
+            logger.error("Не удалось скачать фото для ИИ")
+            return await message.edit(phrase.ai.error)
+        if len(data) > config.cfg.Ai.PhotoMaxBytes:
+            return await message.edit(phrase.ai.photo_too_big)
+        photo = data
+    if not req:
+        req = phrase.ai.photo_prompt
     try:
         user = await client.get_entity(event.sender_id)
         full_name = f"{user.first_name or ''} {user.last_name or ''}".strip()
@@ -62,7 +102,7 @@ async def ai_handler(event: Message):
         last_edit_at = monotonic()
 
     try:
-        async for chunk in ai.Ai.generate_response(full_name, req):
+        async for chunk in ai.Ai.generate_response(full_name, req, photo):
             full_text += chunk
             if (
                 len(full_text) - last_edit_len >= edit_step

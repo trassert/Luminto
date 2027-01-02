@@ -8,12 +8,20 @@ Ai:
   WikiLlmsUrl: "https://wiki.lumintomc.ru/llms.txt"
   WikiMaxChars: 24000
   MaxToolSteps: 5
+  ToolRetries: 2
+  ToolRetryDelay: 0.5
+  ImageTokens: 1500
   McWikiBaseUrl: "https://ru.minecraft.wiki"
   McWikiMaxChars: 4000
   McWikiSearchLimit: 5
   TgMaxMessageLen: 4000
   TgEditStep: 200
   TgEditInterval: 1.0
+  PhotoMaxBytes: 5242880
+  PhotoMaxSide: 1600
+  PhotoQuality: 85
+  PhotoMaxPixels: 25000000
+  PhotoAllowedMimes: [image/jpeg, image/png, image/webp]
   Timezone: "Europe/Moscow"
   TimeFormat: "%Y-%m-%d %H:%M:%S %Z"
   WebTimeout: 10
