@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+from time import monotonic
 from typing import TYPE_CHECKING
 
 from loguru import logger
@@ -42,30 +43,43 @@ async def ai_handler(event: Message):
         full_name = f"{user.first_name or ''} {user.last_name or ''}".strip()
     except Exception:
         full_name = "Неопознанный персонаж"
-    max_len, edit_step = (
+    max_len, edit_step, edit_interval = (
         config.cfg.Ai.TgMaxMessageLen,
         config.cfg.Ai.TgEditStep,
+        config.cfg.Ai.TgEditInterval,
     )
     full_text = ""
     last_edit_len = 0
+    last_edit_at = 0.0
+
+    async def edit_msg(target, text):
+        nonlocal last_edit_at
+        delay = edit_interval - (monotonic() - last_edit_at)
+        if delay > 0:
+            await asyncio.sleep(delay)
+        with contextlib.suppress(MessageNotModifiedError):
+            await target.edit(text)
+        last_edit_at = monotonic()
+
     try:
         async for chunk in ai.Ai.generate_response(full_name, req):
             full_text += chunk
-            if len(full_text) - last_edit_len >= edit_step:
-                with contextlib.suppress(MessageNotModifiedError):
-                    await message.edit(full_text)
-                    last_edit_len = len(full_text)
+            if (
+                len(full_text) - last_edit_len >= edit_step
+                and monotonic() - last_edit_at >= edit_interval
+            ):
+                await edit_msg(message, full_text)
+                last_edit_len = len(full_text)
             if len(full_text) > max_len:
-                await message.edit(full_text[:max_len])
+                await edit_msg(message, full_text[:max_len])
                 message = await event.reply(full_text[max_len:])
                 full_text = full_text[max_len:]
                 last_edit_len = 0
     except Exception as e:
         logger.error(f"Ошибка в ai_handler: {e}")
-        return await message.edit(phrase.ai.error)
+        return await edit_msg(message, phrase.ai.error)
     if not full_text:
-        return await message.edit(phrase.ai.empty)
+        return await edit_msg(message, phrase.ai.empty)
     if len(full_text) > last_edit_len:
-        with contextlib.suppress(MessageNotModifiedError):
-            await message.edit(full_text)
+        await edit_msg(message, full_text)
     return None

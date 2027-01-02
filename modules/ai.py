@@ -2,6 +2,7 @@ import asyncio
 import json
 from collections.abc import AsyncGenerator
 from datetime import datetime
+from types import SimpleNamespace
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
@@ -22,6 +23,8 @@ class AI:
         self.max_history_tokens = ai_cfg.MaxHistoryTokens
         self.max_completion_tokens = ai_cfg.MaxCompletionTokens
         self.wiki_timeout = ai_cfg.WikiTimeout
+        self.wiki_max_chars = ai_cfg.WikiMaxChars
+        self.max_tool_steps = ai_cfg.MaxToolSteps
         self.cpt = ai_cfg.CharsPerToken
         self.wiki_base = ai_cfg.WikiBaseUrl
         self.wiki_llms_url = ai_cfg.WikiLlmsUrl
@@ -121,22 +124,36 @@ class AI:
         await self.web.client.aclose()
         await self.client.close()
 
+    @staticmethod
+    def _port(parsed) -> int:
+        return parsed.port or (443 if parsed.scheme == "https" else 80)
+
     def _is_wiki_url(self, url: str) -> bool:
         try:
             target = urlparse(url)
             base = urlparse(self.wiki_base)
+            if target.username or target.password:
+                return False
+            return (
+                target.scheme in {"http", "https"}
+                and target.scheme == base.scheme
+                and (target.hostname or "").lower()
+                == (base.hostname or "").lower()
+                and self._port(target) == self._port(base)
+            )
         except ValueError:
             return False
-        return (
-            target.scheme in {"http", "https"}
-            and target.netloc == base.netloc
-            and target.scheme == base.scheme
-        )
 
     async def _wiki_get(self, url: str) -> str:
         response = await self.wiki_client.get(url)
         response.raise_for_status()
-        return response.text
+        text = response.text
+        if len(text) > self.wiki_max_chars:
+            return (
+                text[: self.wiki_max_chars].rstrip()
+                + "\n\n[…страница обрезана]"
+            )
+        return text
 
     def current_time(self) -> str:
         """Возвращает текущие дату и время в часовом поясе из конфига."""
@@ -145,11 +162,22 @@ class AI:
     @staticmethod
     def _arg(call, key: str) -> str:
         try:
-            return str(json.loads(call.function.arguments or "{}").get(key, ""))
-        except json.JSONDecodeError:
+            data = json.loads(call.function.arguments or "{}")
+        except json.JSONDecodeError, TypeError, AttributeError:
             return ""
+        if not isinstance(data, dict):
+            return ""
+        value = data.get(key, "")
+        return "" if value is None else str(value)
 
     async def _call_tool(self, call) -> str:
+        try:
+            return await self._dispatch_tool(call)
+        except Exception as e:
+            logger.warning(f"Ошибка инструмента {call.function.name}: {e}")
+            return "Инструмент не смог выполнить запрос."
+
+    async def _dispatch_tool(self, call) -> str:
         name = call.function.name
         if name == "get_wiki_index":
             return await self._wiki_get(self.wiki_llms_url)
@@ -182,15 +210,20 @@ class AI:
             return await self.web.read(url)
         return f"Неизвестный инструмент: {name}"
 
-    async def _chat(self, stream: bool):
+    async def _chat(
+        self,
+        messages: list,
+        stream: bool = False,
+        tool_choice: str = "auto",
+    ):
         return await self.client.chat.completions.create(
             model=self.model,
-            messages=self.history,
+            messages=messages,
             temperature=1,
             top_p=1,
             max_completion_tokens=self.max_completion_tokens,
             tools=phrase.ai.tools,
-            tool_choice="auto",
+            tool_choice=tool_choice,
             stream=stream,
         )
 
@@ -199,39 +232,93 @@ class AI:
             async for chunk in self._generate(user, prompt):
                 yield chunk
 
+    @staticmethod
+    def _merge_tool_call(tool_calls: dict, delta) -> None:
+        index = getattr(delta, "index", 0) or 0
+        slot = tool_calls.setdefault(
+            index,
+            {
+                "id": "",
+                "type": "function",
+                "function": {"name": "", "arguments": ""},
+            },
+        )
+        if delta.id:
+            slot["id"] = delta.id
+        func = getattr(delta, "function", None)
+        if func:
+            if func.name:
+                slot["function"]["name"] += func.name
+            if func.arguments:
+                slot["function"]["arguments"] += func.arguments
+
     async def _generate(self, user, prompt) -> AsyncGenerator[str]:
         self.history = self.history or await self._load()
         self.add_to_history(user, prompt)
+        snapshot = [m.copy() for m in self.history]
         full = ""
+        ok = False
         try:
-            while True:
-                resp = await self._chat(stream=False)
-                msg = resp.choices[0].message
-                if not msg.tool_calls:
+            messages = list(self.history)
+            for step in range(self.max_tool_steps + 1):
+                tool_choice = "auto" if step < self.max_tool_steps else "none"
+                stream = await self._chat(
+                    messages, stream=True, tool_choice=tool_choice
+                )
+                content = ""
+                tool_calls: dict = {}
+                async for chunk in stream:
+                    if not chunk.choices:
+                        continue
+                    delta = chunk.choices[0].delta
+                    if delta.content:
+                        content += delta.content
+                        full += delta.content
+                        yield delta.content
+                    for call in delta.tool_calls or []:
+                        self._merge_tool_call(tool_calls, call)
+                if not tool_calls or tool_choice == "none":
+                    if tool_calls:
+                        logger.warning(
+                            "Модель вернула вызов инструмента при tool_choice=none."
+                        )
                     break
-                self.history.append(msg.model_dump(exclude_none=True))
-                for call in msg.tool_calls:
-                    self.history.append(
+                ordered = [tool_calls[i] for i in sorted(tool_calls)]
+                assistant = {"role": "assistant", "tool_calls": ordered}
+                if content:
+                    assistant["content"] = content
+                messages.append(assistant)
+                for call in ordered:
+                    fn = SimpleNamespace(
+                        name=call["function"]["name"],
+                        arguments=call["function"]["arguments"],
+                    )
+                    messages.append(
                         {
                             "role": "tool",
-                            "tool_call_id": call.id,
-                            "content": await self._call_tool(call),
+                            "tool_call_id": call["id"],
+                            "content": await self._call_tool(
+                                SimpleNamespace(id=call["id"], function=fn)
+                            ),
                         }
                     )
-            full = msg.content or ""
-            if full:
-                yield full
             else:
+                logger.warning("Превышен лимит вызовов инструментов.")
+            ok = True
+            if not full:
                 logger.warning("Пустой ответ модели.")
         finally:
-            if full:
+            if ok and full:
                 self.add_to_history("assistant", full)
                 try:
                     await self._save()
                 except Exception as e:
                     logger.error(f"Ошибка сохранения истории: {e}")
-            elif self.history[-1].get("role") == "user":
-                self.history.pop()
+            else:
+                self.history = snapshot
+                self.total_tokens = sum(
+                    self._tokens(m.get("content", "")) for m in self.history
+                )
 
 
 Ai = AI()

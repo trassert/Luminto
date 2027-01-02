@@ -6,11 +6,14 @@ Ai:
   CharsPerToken: 3
   WikiBaseUrl: "https://wiki.lumintomc.ru"
   WikiLlmsUrl: "https://wiki.lumintomc.ru/llms.txt"
+  WikiMaxChars: 24000
+  MaxToolSteps: 5
   McWikiBaseUrl: "https://ru.minecraft.wiki"
   McWikiMaxChars: 4000
   McWikiSearchLimit: 5
   TgMaxMessageLen: 4000
   TgEditStep: 200
+  TgEditInterval: 1.0
   Timezone: "Europe/Moscow"
   TimeFormat: "%Y-%m-%d %H:%M:%S %Z"
   WebTimeout: 10
